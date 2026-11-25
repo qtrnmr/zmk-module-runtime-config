@@ -520,10 +520,12 @@ export default function Keyboard({
                 style={{
                   // A press has to land instantly — only the fade back to rest
                   // is worth animating, or the board lags behind the fingers.
+                  // Tinted into the cap colour, not laid over it at low
+                  // opacity: under that, the grey plate would show through.
                   ...(isDown
-                    ? { fill: downColor, fillOpacity: 0.35, stroke: downStroke }
+                    ? { fill: `color-mix(in oklab, ${downColor} 35%, var(--cap))`, stroke: downStroke }
                     : isLit
-                      ? { fill: litColor, fillOpacity: 0.18, stroke: litColor }
+                      ? { fill: `color-mix(in oklab, ${litColor} 18%, var(--cap))`, stroke: litColor }
                       : { transition: pressed ? "fill 120ms ease-out" : undefined }),
                   ...(isSel ? { stroke: "var(--select)" } : {}),
                 }}

@@ -281,7 +281,10 @@ export default function App() {
   };
 
   return (
-    <div className="grid h-screen grid-cols-[56px_minmax(0,1fr)_auto] overflow-hidden bg-zinc-950 text-zinc-100">
+    // One row, exactly the window: an implicit row is sized to its content,
+    // and a long inspector (an encoder key) would stretch the page past the
+    // bottom instead of scrolling inside its own panel.
+    <div className="grid h-screen grid-cols-[56px_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] overflow-hidden bg-zinc-950 text-zinc-100">
       <Rail
         tab={tab}
         onTab={changeTab}

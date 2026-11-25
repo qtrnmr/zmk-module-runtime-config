@@ -50,7 +50,7 @@ export const MOD_SYMBOL_ROWS: SymbolRow[] = (() => {
   }));
 })();
 
-/** The blue abbreviation in a cap's bottom-right corner. */
+/** The grey abbreviation in a cap's bottom-right corner. */
 export const TAG_ROWS: { tag: string; behavior: string; ja: string }[] = (() => {
   const seen = new Set<string>();
   // TAG first, so an abbreviation is explained by the generic behaviour; a
@@ -64,15 +64,16 @@ export const TAG_ROWS: { tag: string; behavior: string; ja: string }[] = (() => 
 export const MARK_ROWS: { mark: string; text: string }[] = [
   { mark: "▽", text: "透過。このレイヤーは何も割り当てず、下のレイヤーの割当が効く (薄い文字はその中身)。" },
   { mark: "∅", text: "無効。何も起こらず、下のレイヤーにも渡さない。" },
-  { mark: "上段", text: "キー上段の小さい文字 = 長押ししたときの動作。" },
-  { mark: "下段", text: "キー下段の大きい文字 = 短く叩いた (タップした) ときの動作。" },
+  { mark: "Ctrl", text: "キー左上の紫のバッジ = 長押ししたときの動作 (Ctrl・Shift・レイヤー名)。" },
+  { mark: "A", text: "キーの大きい文字 = 短く叩いた (タップした) ときの動作。" },
+  { mark: "橙", text: "オレンジのキー = レイヤーを切り替えるキー (MO・LT・TO・TG など、レイヤーを引数に取るもの)。" },
   { mark: "≡", text: "キーのホイール模様 = ロータリーエンコーダ。押し込みがそのキー、↻ ↺ が回転。" },
 ];
 
 export const BOARD_ROWS: { mark: string; text: string }[] = [
   { mark: "—", text: "キー間の短いグレーの橋 = コンボ (その 2 つを同時押し)。" },
   { mark: "•", text: "キー右上の点 = 離れたキー同士のコンボ。線で結ぶと盤面が読めなくなる組み合わせ。" },
-  { mark: "□", text: "水色の枠 = いま選んでいるキー。" },
+  { mark: "□", text: "白地にオレンジの枠 = いま選んでいるキー。" },
   { mark: "◌", text: "破線の円 = トラックボール。クリックで速度・反転・軸スナップの設定へ。" },
 ];
 
@@ -165,12 +166,12 @@ export default function Legend({ onClose }: { onClose(): void }) {
           ))}
         </ul>
         <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
-          キー右下の小さい青文字 = ビヘイビアの略号:
+          キー右下の小さい灰色の文字 = ビヘイビアの略号:
         </p>
         <ul className="mt-1 space-y-0.5">
           {TAG_ROWS.map((r) => (
             <li key={r.tag} className="flex gap-2">
-              <span className="mt-px w-9 shrink-0 text-right font-mono text-[11px] text-sky-400/80">
+              <span className="mt-px w-9 shrink-0 text-right font-mono text-[11px] text-zinc-500">
                 {r.tag}
               </span>
               <span className="min-w-0 flex-1 leading-snug">

@@ -13,6 +13,9 @@ import fixture from "./roba.json";
 
 type Ev = { type: "key" | "layers" | "keycode"; [k: string]: unknown };
 
+/** node's, which this file runs in; @types/node is not a dependency. */
+declare const process: { env: Record<string, string | undefined> };
+
 /** One layer state per step; the last id is the highest. `pos`, when set, is
  *  the key the "user" presses on the way (and its keycode), so a practice-mode
  *  page has something to show and a `types=layers` page has something to drop. */
@@ -80,6 +83,14 @@ export function demoApi(): Plugin {
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
         });
+        // DEMO_UNAVAILABLE=1 pnpm dev:demo: firmware built without
+        // zmk__monitor, to see the fallbacks (練習モード stops, the 小窓
+        // offers a layer picker).
+        if (process.env.DEMO_UNAVAILABLE) {
+          const error = "このファームには練習モード (zmk__monitor) がありません。焼き直しが必要です";
+          res.end(`event: unavailable\ndata: ${JSON.stringify({ error })}\n\n`);
+          return;
+        }
         const send = (ev: Ev) => {
           if (types && !types.has(ev.type)) return;
           res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);

@@ -36,7 +36,8 @@ this mode and never part of the build) serves a fixed roBa: 43 keys on the real
 physical layout, the 13 layers, combos, conditional layers and the encoder.
 `/api/events` replays a short script every 2.5 s (Q, hold SPACE → NUM, …) and
 honours `?types=`. Every mutating route answers `ok: false`: the demo never
-writes anything.
+writes anything. `DEMO_UNAVAILABLE=1 pnpm dev:demo` plays firmware without
+`zmk__monitor` (`event: unavailable`), to see the fallbacks.
 
 | File | Role |
 |---|---|
