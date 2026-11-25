@@ -47,7 +47,7 @@ export default function MiniBoard({
 
   return (
     <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="h-full w-full">
-      <Plates boxes={boxes} extra={extra} area={area} />
+      <Plates boxes={boxes} extra={extra} />
       {extra.map((c, i) => (
         <circle key={i} cx={c.cx} cy={c.cy} r={c.r} className="cap-dim" strokeWidth={1} />
       ))}

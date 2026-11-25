@@ -45,6 +45,9 @@ writes anything. `DEMO_UNAVAILABLE=1 pnpm dev:demo` plays firmware without
 | `demo/mock.ts` | the `/api/*` stand-in. It is not the server: the pytest suite proves the real routes |
 | `demo/shoot.mjs` | screenshots of the demo through the installed Chrome (DevTools protocol, nothing installed): `node demo/shoot.mjs http://127.0.0.1:5173/ <dir> <prefix>` writes the keymap screen (DEFAULT, NUM, the inspector), the 小窓 and the 小窓 after a layer change (it fails if the window does not follow); `TABS=1` adds the other three screens |
 
+`node demo/silhouette-vs-photo.mjs <url> <photo> <out.png> [degrees]` puts the right half's case
+beside a photo of the real board (`docs/screenshots/2026-11-26-conductor-style/silhouette-vs-photo.png`).
+
 `pnpm exec vite preview --mode demo` serves the *built* bundle (`static/`) with the
 same demo API — the way to check the build, whose CSS reaches the 小窓 as a
 `<link>` rather than as Vite's inline styles.
@@ -79,6 +82,7 @@ pnpm test                   # vitest: geometry (layout maths), prettyKeycode and
 | `src/components/KeyEditor.tsx` | the keymap tab's editor: current binding + `BindingForm` |
 | `src/components/LayerSidebar.tsx` | layer list, rename, reorder, add/remove/restore |
 | `src/index.css` | the studio theme (see below) and the board's tokens: caps, plates, the hold badge, the layer-key accent — one set for the board and the 小窓 |
+| `src/silhouette.ts` | the case outline under each half, made from the physical layout and the trackball (grow, close, bridge the bay, round; the halves meet on the line between them) — not drawn by hand |
 | `src/components/BoardTabs.tsx` | the card under the board: コンボ / レイヤー切替キー tabs, with counts |
 | `src/pip.ts` | 小窓 (Document Picture-in-Picture): which layer it draws (the practice-mode reducer), copying the page's styles into it, the API's types |
 | `src/components/KeymapPip.tsx` | the window (`usePipWindow`) and what is drawn in it, fed by `/api/events?types=layers` — keystrokes never reach it |

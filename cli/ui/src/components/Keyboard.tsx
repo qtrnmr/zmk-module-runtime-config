@@ -1,6 +1,7 @@
-import { useId, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { HOW_JA, type Activator, type ActivatorHow, type KeyActivator } from "../activators";
-import { bounds, plates, toBoxes, UNIT, type KeyBox } from "../geometry";
+import { bounds, toBoxes, UNIT, type KeyBox } from "../geometry";
+import { pathData, silhouettes, type Circle } from "../silhouette";
 import { encoderLayerBinding, isLayerKey, labelText } from "../board";
 import type { Decor } from "../decor";
 import { describeBinding } from "../describe";
@@ -199,45 +200,26 @@ function TipBehavior({ name }: { name?: string }) {
 }
 
 /**
- * The grey plates the caps sit on, one per half (conductor-style). A convex
- * hull of each half's caps, drawn with a thick round-joined stroke of its own
- * colour so the corners come out rounded; on a split board each plate is cut
- * at the middle so the two never run together where the thumb keys fan in.
+ * The case under each half (silhouette.ts): made from the key positions, so
+ * it hugs the stagger, lets the thumb keys stick out and takes the trackball
+ * in; on a split board the two cases meet along the line between their
+ * nearest keys instead of overlapping.
  */
-export function Plates({
-  boxes,
-  extra,
-  area,
-}: {
-  boxes: KeyBox[];
-  extra: { cx: number; cy: number; r: number }[];
-  area: { minX: number; minY: number; maxX: number; maxY: number };
-}) {
-  const { hulls, split } = useMemo(() => plates(boxes, extra), [boxes, extra]);
-  const GAP = 3;
-  const id = useId();
+export function Plates({ boxes, extra }: { boxes: KeyBox[]; extra: Circle[] }) {
+  const { outlines } = useMemo(() => silhouettes(boxes, extra), [boxes, extra]);
   return (
     <g pointerEvents="none">
-      {split !== null && (
-        <defs>
-          <clipPath id={`${id}l`}>
-            <rect x={area.minX} y={area.minY} width={split - GAP - area.minX} height={area.maxY - area.minY} />
-          </clipPath>
-          <clipPath id={`${id}r`}>
-            <rect x={split + GAP} y={area.minY} width={area.maxX - split - GAP} height={area.maxY - area.minY} />
-          </clipPath>
-        </defs>
-      )}
-      {hulls.map((hull, i) => {
-        const points = hull.map(([x, y]) => `${x},${y}`).join(" ");
-        const clip = split === null ? undefined : `url(#${id}${i === 0 ? "l" : "r"})`;
-        return (
-          <g key={i} clipPath={clip}>
-            <polygon points={points} className="plate-edge" strokeWidth={20} strokeLinejoin="round" />
-            <polygon points={points} className="plate" strokeWidth={18} strokeLinejoin="round" />
-          </g>
-        );
-      })}
+      {outlines.map((o, i) => (
+        <path
+          key={i}
+          data-plate={i}
+          d={pathData(o)}
+          className="plate"
+          style={{ stroke: "var(--plate-line)" }}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+      ))}
     </g>
   );
 }
@@ -291,6 +273,12 @@ export default function Keyboard({
 }) {
   const boxes = useMemo(() => toBoxes(layout.keys), [layout.keys]);
   const bb = useMemo(() => bounds(boxes), [boxes]);
+  const tb = decor?.trackball;
+  /** The trackball as a circle the case has to take in. */
+  const ball = useMemo<Circle[]>(
+    () => (tb ? [{ cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT }] : []),
+    [tb],
+  );
   const tip = useTooltip();
   const byId = useMemo(() => new Map(behaviors.map((b) => [b.id, b])), [behaviors]);
   const rev = useMemo(() => reverseKeycodes(keycodes), [keycodes]);
@@ -409,7 +397,6 @@ export default function Keyboard({
     maxY = Math.max(maxY, (c.cy + c.r) * UNIT);
   }
   const viewBox = [minX - PAD, minY - PAD, maxX - minX + PAD * 2, maxY - minY + PAD * 2].join(" ");
-  const tb = decor?.trackball;
 
   return (
     <div className="h-full w-full px-4 pt-2 pb-4">
@@ -427,11 +414,7 @@ export default function Keyboard({
           </filter>
         </defs>
 
-        <Plates
-          boxes={boxes}
-          extra={tb ? [{ cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT }] : []}
-          area={{ minX: minX - PAD, minY: minY - PAD, maxX: maxX + PAD, maxY: maxY + PAD }}
-        />
+        <Plates boxes={boxes} extra={ball} />
 
         {boxes.map((b) => {
           const binding: Binding | undefined = layer.bindings[b.pos];
