@@ -153,8 +153,10 @@ export default function ComboOverlay({
                   width={w}
                   height={20}
                   rx={6}
-                  fill="#09090b"
-                  fillOpacity={0.94}
+                  // The card colour, not a fixed black: the label is ink
+                  // (fill-zinc-50), which the studio theme turns dark.
+                  fill="var(--color-zinc-900)"
+                  fillOpacity={0.96}
                   stroke={ACTIVE}
                   strokeWidth={1}
                 />

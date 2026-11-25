@@ -68,12 +68,15 @@ export default function KeymapPip({ state }: { state: State }) {
   const stack = pip.live && !pip.unavailable ? activeLayerNames(pip.live, layers) : [];
 
   return (
-    <div className="flex h-screen select-none flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div
+      data-theme="studio"
+      className="flex h-screen select-none flex-col overflow-hidden bg-zinc-950 text-zinc-100"
+    >
       <header className="flex min-w-0 items-center gap-2 px-3 pt-2 text-xs">
-        <span className="inline-flex h-5 min-w-6 items-center justify-center rounded bg-sky-600 px-1 font-mono text-[11px] text-white">
-          {layer.index}
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 shadow-sm">
+          <span className="font-mono text-[10px] text-zinc-500">{layer.index}</span>
+          <span className="truncate text-sm font-semibold">{layerLabel(layer)}</span>
         </span>
-        <span className="truncate text-sm font-semibold">{layerLabel(layer)}</span>
         {stack.length > 1 && (
           <span className="truncate text-[11px] text-zinc-500">{stack.join(" + ")}</span>
         )}
@@ -112,7 +115,12 @@ export default function KeymapPip({ state }: { state: State }) {
         </p>
       )}
       <div className="min-h-0 flex-1 px-2 pb-2 pt-1">
-        <MiniBoard layout={state.layout} layer={layer} base={layers[0]} />
+        <MiniBoard
+          layout={state.layout}
+          layer={layer}
+          base={layers[0]}
+          behaviors={state.behaviors}
+        />
       </div>
     </div>
   );

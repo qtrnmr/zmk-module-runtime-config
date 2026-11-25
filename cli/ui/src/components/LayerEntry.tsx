@@ -43,9 +43,13 @@ export default function LayerEntry({
   const rest = activators.filter((a): a is Exclude<Activator, KeyActivator> => a.kind !== "key");
 
   return (
-    <div className="flex items-center gap-2 border-b border-zinc-800 bg-zinc-900/40 px-4 py-1.5">
+    <div className="flex items-center gap-2 px-4 pt-3 pb-1">
       <span className="shrink-0 text-xs text-zinc-400">
-        <span className="font-medium text-zinc-200">{layerLabel(layer)}</span> へ入るには:
+        <span className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-medium text-zinc-200 shadow-sm">
+          <span className="font-mono text-[10px] text-zinc-500">{layer.index}</span>
+          {layerLabel(layer)}
+        </span>{" "}
+        へ入るには:
       </span>
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">

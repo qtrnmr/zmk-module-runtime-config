@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Bundled, never fetched: zmkrt ui runs offline on 127.0.0.1. Latin only and
+   only the weights in use; Japanese falls through to the system font. */
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+
 /* The inspector slides in from the right when something on the board is selected. */
 @keyframes slideIn {
   from {
@@ -10,4 +18,168 @@
     transform: none;
     opacity: 1;
   }
+}
+
+/* ---- the board's own tokens ------------------------------------------------
+   Key caps, the plates under each half, the hold badge and the layer-key
+   accent. One set for the main board and the 小窓, so the two cannot drift.
+   :root keeps the dark look; the studio theme below redefines them. */
+:root {
+  --cap: var(--color-zinc-800);
+  --cap-hover: var(--color-zinc-700);
+  --cap-line: var(--color-zinc-700);
+  --cap-ink: var(--color-zinc-100);
+  --cap-dim: color-mix(in oklab, var(--color-zinc-900) 60%, transparent);
+  --cap-dim-line: var(--color-zinc-700);
+  --cap-ink-dim: var(--color-zinc-500);
+  --cap-shadow: 0.55;
+  --plate: transparent;
+  --plate-line: transparent;
+  --accent: var(--color-orange-500);
+  --accent-hover: var(--color-orange-400);
+  --accent-line: var(--color-orange-600);
+  --accent-ink: #fff;
+  --badge: var(--color-violet-600);
+  --badge-ink: #fff;
+  --select: var(--color-sky-400);
+}
+
+.cap {
+  fill: var(--cap);
+  stroke: var(--cap-line);
+}
+.group:hover .cap {
+  fill: var(--cap-hover);
+}
+.cap-dim {
+  fill: var(--cap-dim);
+  stroke: var(--cap-dim-line);
+}
+.cap-accent {
+  fill: var(--accent);
+  stroke: var(--accent-line);
+}
+.group:hover .cap-accent {
+  fill: var(--accent-hover);
+}
+.cap-ink {
+  fill: var(--cap-ink);
+}
+.cap-ink-dim {
+  fill: var(--cap-ink-dim);
+}
+.cap-ink-accent {
+  fill: var(--accent-ink);
+}
+.cap-ink-picked {
+  fill: var(--select);
+}
+.cap-badge {
+  fill: var(--badge);
+}
+.cap-badge-ink {
+  fill: var(--badge-ink);
+}
+.plate {
+  fill: var(--plate);
+  stroke: var(--plate);
+}
+.plate-edge {
+  fill: var(--plate-line);
+  stroke: var(--plate-line);
+}
+
+/* ---- studio: the keymap screen and the 小窓 (after conductor studio) ------
+   A light, warm-grey page with white cards. Scoped to [data-theme="studio"],
+   which App puts on <html> only while the keymap tab is open (and KeymapPip
+   on its own root), so the other screens keep the dark look until they are
+   redone one by one.
+
+   How: Tailwind v4 colour utilities read CSS variables (bg-zinc-900 is
+   `background-color: var(--color-zinc-900)`), so the zinc scale is turned
+   over here — 950 is the page, 900 a card, 800 a subtle fill, 100 the ink —
+   and every component under the scope follows without a class changing.
+   The light accents (sky-200, emerald-300 …), written as text on a dark
+   ground, are darkened the same way so they stay readable on white, and the
+   few dark tints used as grounds (emerald-950/30, red-900/30 …) lightened.
+   What this does NOT reach: hex colours written into a component (the board's
+   pressed / combo highlight colours), and any screen other than the keymap
+   one. */
+[data-theme="studio"] {
+  color-scheme: light;
+  --color-zinc-50: #141413;
+  --color-zinc-100: #1c1c1a;
+  --color-zinc-200: #2b2b28;
+  --color-zinc-300: #474742;
+  --color-zinc-400: #6b6b65;
+  --color-zinc-500: #8a8a84;
+  --color-zinc-600: #b0b0aa;
+  --color-zinc-700: #d8d8d3;
+  --color-zinc-800: #ebebe7;
+  --color-zinc-900: #ffffff;
+  --color-zinc-950: #f0f1ee;
+
+  --color-sky-100: #0c4a6e;
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+  --color-emerald-100: #064e3b;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-900: #a7f3d0;
+  --color-emerald-950: #d1fae5;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-violet-100: #4c1d95;
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+  --color-red-800: #fca5a5;
+  --color-red-900: #fecaca;
+  --color-amber-800: #fcd34d;
+  --color-orange-200: #9a3412;
+  --color-orange-300: #c2410c;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+
+  --cap: #ffffff;
+  --cap-hover: #f7f7f4;
+  --cap-line: #d3d4cf;
+  --cap-ink: #1c1c1a;
+  --cap-dim: #f6f6f3;
+  --cap-dim-line: #dfe0db;
+  --cap-ink-dim: #a6a6a0;
+  --cap-shadow: 0.16;
+  --plate: #d2d3cf;
+  --plate-line: #c4c5c1;
+  --accent: #f0661c;
+  --accent-hover: #f47a36;
+  --accent-line: #d4540f;
+  --accent-ink: #ffffff;
+  --badge: #7a52ee;
+  --badge-ink: #ffffff;
+  --select: #f0661c;
+}
+
+/* The one black pill per bar (conductor's "Export"): 練習モード in the top bar. */
+[data-theme="studio"] .studio-primary {
+  border-color: #141413;
+  border-radius: 9999px;
+  background: #141413;
+  color: #ffffff;
+  padding-inline: 0.875rem;
+}
+[data-theme="studio"] .studio-primary:hover {
+  background: #2b2b28;
 }

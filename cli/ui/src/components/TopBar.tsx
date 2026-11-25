@@ -11,6 +11,7 @@ export default function TopBar({
   loadingFeatures,
   practice,
   onPractice,
+  showCounts = true,
   pipOpen,
   onPip,
 }: {
@@ -21,6 +22,9 @@ export default function TopBar({
   /** Whether 練習モード is running. */
   practice: boolean;
   onPractice(): void;
+  /** The key / layer count after the device name; the keymap screen shows
+   *  them in its own status bar instead. */
+  showCounts?: boolean;
   /** Whether the 小窓 is open. */
   pipOpen: boolean;
   onPip(): void;
@@ -60,9 +64,11 @@ export default function TopBar({
       >
         {state.device.lock_state}
       </span>
-      <span className="truncate text-xs text-zinc-500">
-        {state.layout.keys.length} キー · {state.keymap.layers.length} レイヤー
-      </span>
+      {showCounts && (
+        <span className="truncate text-xs text-zinc-500">
+          {state.layout.keys.length} キー · {state.keymap.layers.length} レイヤー
+        </span>
+      )}
       <button
         onClick={onRefresh}
         disabled={busy}
@@ -78,7 +84,7 @@ export default function TopBar({
           "rounded border px-2.5 py-1 text-xs " +
           (practice
             ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
-            : "border-zinc-700 text-zinc-300 hover:bg-zinc-800")
+            : "studio-primary border-zinc-700 text-zinc-300 hover:bg-zinc-800")
         }
       >
         {practice ? "■ 練習モード" : "▶ 練習モード"}

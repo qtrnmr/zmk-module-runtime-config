@@ -1,7 +1,7 @@
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { HOW_JA, type Activator, type ActivatorHow, type KeyActivator } from "../activators";
-import { bounds, toBoxes, UNIT } from "../geometry";
-import { encoderLayerBinding, labelText } from "../board";
+import { bounds, plates, toBoxes, UNIT, type KeyBox } from "../geometry";
+import { encoderLayerBinding, isLayerKey, labelText } from "../board";
 import type { Decor } from "../decor";
 import { describeBinding } from "../describe";
 import { BEHAVIOR_HELP, paramLines } from "../help";
@@ -110,16 +110,52 @@ function fitTap(text: string): string {
   return "text-[8px]";
 }
 
-/** The small line above the tap label (the hold action). */
-function fitHold(text: string): string {
-  if (text.length <= 6) return "text-[10px]";
-  if (text.length <= 9) return "text-[8px]";
-  return "text-[7px]";
+/** Widest a hold badge may be: a 1u cap is 54px, less a 3px margin each side. */
+const BADGE_MAX = 46;
+
+/**
+ * What the key does when held — Ctrl, Shift, a layer name — as a small badge
+ * in the cap's top-left corner, so the cap's face is left to the legend you
+ * type with. Width is estimated from the text (SVG cannot measure before it
+ * draws); a name too long for the cap is squeezed to fit, never clipped.
+ */
+function HoldBadge({ text }: { text: string }) {
+  const natural = text.length * 5 + 7;
+  const w = Math.min(BADGE_MAX, natural);
+  return (
+    <g transform="translate(-24 -22)">
+      <rect width={w} height={11} rx={3} className="cap-badge" />
+      <text
+        x={w / 2}
+        y={5.75}
+        textAnchor="middle"
+        dominantBaseline="central"
+        className="cap-badge-ink text-[7.5px] font-semibold tracking-wide"
+        textLength={natural > BADGE_MAX ? w - 6 : undefined}
+        lengthAdjust={natural > BADGE_MAX ? "spacingAndGlyphs" : undefined}
+      >
+        {text}
+      </text>
+    </g>
+  );
 }
 
+/** How a legend is inked: `dim` for what a ▽ key falls through to, `accent`
+ *  on a layer key's orange cap, `picked` on a layer key that is selected (a
+ *  white cap, so the legend takes the accent instead). */
+export type LabelTone = "normal" | "dim" | "accent" | "picked";
+
+const INK: Record<LabelTone, string> = {
+  normal: "cap-ink",
+  dim: "cap-ink-dim",
+  accent: "cap-ink-accent",
+  picked: "cap-ink-picked",
+};
+
 /** The legend of one cap, centred on (0, 0). Shared with the 小窓. */
-export function KeyLabel({ label, dim }: { label: Label; dim?: boolean }) {
-  const cls = dim ? "fill-zinc-500" : "fill-zinc-100";
+export function KeyLabel({ label, tone = "normal" }: { label: Label; tone?: LabelTone }) {
+  const dim = tone === "dim";
+  const cls = INK[tone] + " font-medium";
   if ("text" in label) {
     const t = pretty(label.text);
     return (
@@ -130,18 +166,11 @@ export function KeyLabel({ label, dim }: { label: Label; dim?: boolean }) {
   }
   return (
     <>
+      {!dim && <HoldBadge text={pretty(label.hold)} />}
       <text
         textAnchor="middle"
         dominantBaseline="central"
-        y={-18}
-        className={`fill-zinc-400 ${fitHold(pretty(label.hold))}`}
-      >
-        {pretty(label.hold)}
-      </text>
-      <text
-        textAnchor="middle"
-        dominantBaseline="central"
-        y={2}
+        y={dim ? 0 : 5}
         className={`${cls} ${fitTap(pretty(label.tap))}`}
       >
         {pretty(label.tap)}
@@ -166,6 +195,50 @@ function TipBehavior({ name }: { name?: string }) {
       <p className="text-sky-300">{name}</p>
       {BEHAVIOR_HELP[name] && <p className="text-zinc-400">{BEHAVIOR_HELP[name]}</p>}
     </>
+  );
+}
+
+/**
+ * The grey plates the caps sit on, one per half (conductor-style). A convex
+ * hull of each half's caps, drawn with a thick round-joined stroke of its own
+ * colour so the corners come out rounded; on a split board each plate is cut
+ * at the middle so the two never run together where the thumb keys fan in.
+ */
+export function Plates({
+  boxes,
+  extra,
+  area,
+}: {
+  boxes: KeyBox[];
+  extra: { cx: number; cy: number; r: number }[];
+  area: { minX: number; minY: number; maxX: number; maxY: number };
+}) {
+  const { hulls, split } = useMemo(() => plates(boxes, extra), [boxes, extra]);
+  const GAP = 3;
+  const id = useId();
+  return (
+    <g pointerEvents="none">
+      {split !== null && (
+        <defs>
+          <clipPath id={`${id}l`}>
+            <rect x={area.minX} y={area.minY} width={split - GAP - area.minX} height={area.maxY - area.minY} />
+          </clipPath>
+          <clipPath id={`${id}r`}>
+            <rect x={split + GAP} y={area.minY} width={area.maxX - split - GAP} height={area.maxY - area.minY} />
+          </clipPath>
+        </defs>
+      )}
+      {hulls.map((hull, i) => {
+        const points = hull.map(([x, y]) => `${x},${y}`).join(" ");
+        const clip = split === null ? undefined : `url(#${id}${i === 0 ? "l" : "r"})`;
+        return (
+          <g key={i} clipPath={clip}>
+            <polygon points={points} className="plate-edge" strokeWidth={20} strokeLinejoin="round" />
+            <polygon points={points} className="plate" strokeWidth={18} strokeLinejoin="round" />
+          </g>
+        );
+      })}
+    </g>
   );
 }
 
@@ -336,26 +409,44 @@ export default function Keyboard({
     maxY = Math.max(maxY, (c.cy + c.r) * UNIT);
   }
   const viewBox = [minX - PAD, minY - PAD, maxX - minX + PAD * 2, maxY - minY + PAD * 2].join(" ");
+  const tb = decor?.trackball;
 
   return (
     <div className="h-full w-full px-4 pt-2 pb-4">
       {tip.node}
-      <svg viewBox={viewBox} preserveAspectRatio="xMidYMin meet" className="h-full w-full">
+      <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="h-full w-full">
         <defs>
           <filter id="capShadow" x="-10%" y="-10%" width="120%" height="130%">
-            <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" floodColor="#000" floodOpacity="0.55" />
+            <feDropShadow
+              dx="0"
+              dy="1.5"
+              stdDeviation="1.2"
+              floodColor="#000"
+              style={{ floodOpacity: "var(--cap-shadow)" }}
+            />
           </filter>
         </defs>
+
+        <Plates
+          boxes={boxes}
+          extra={tb ? [{ cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT }] : []}
+          area={{ minX: minX - PAD, minY: minY - PAD, maxX: maxX + PAD, maxY: maxY + PAD }}
+        />
 
         {boxes.map((b) => {
           const binding: Binding | undefined = layer.bindings[b.pos];
           if (!binding) return null;
           const label = binding.label;
           const transparent = "text" in label && label.text === "▽";
+          const accent = !transparent && isLayerKey(binding, byId);
           const ghost = transparent ? base.bindings[b.pos]?.label : undefined;
           const isSel = selPos === b.pos;
           const isLit = lit.has(b.pos);
           const isDown = pressed?.has(b.pos) ?? false;
+          // A selected cap is white with the accent outline (as in conductor
+          // studio), so a selected layer key keeps its colour in the legend.
+          const plain = isDown || isLit;
+          const tone = accent && !plain ? (isSel ? "picked" : "accent") : "normal";
           // A ▽ key says what it inherits; everything else states its own label.
           const head = transparent ? (
             <TipHead>▽ → ベース層: {labelText(ghost)}</TipHead>
@@ -425,25 +516,18 @@ export default function Keyboard({
                 height={b.h - 2 * G}
                 rx={7}
                 filter="url(#capShadow)"
-                className={
-                  (isDown || isLit
-                    ? ""
-                    : transparent
-                      ? "fill-zinc-900/60 group-hover:fill-zinc-800"
-                      : "fill-zinc-800 group-hover:fill-zinc-700") +
-                  " " +
-                  (isSel ? "stroke-sky-400" : isDown || isLit ? "" : "stroke-zinc-700")
-                }
-                style={
+                className={plain ? "" : transparent ? "cap-dim" : tone === "accent" ? "cap-accent" : "cap"}
+                style={{
                   // A press has to land instantly — only the fade back to rest
                   // is worth animating, or the board lags behind the fingers.
-                  isDown
-                    ? { fill: downColor, fillOpacity: 0.35, stroke: isSel ? undefined : downStroke }
+                  ...(isDown
+                    ? { fill: downColor, fillOpacity: 0.35, stroke: downStroke }
                     : isLit
-                      ? { fill: litColor, fillOpacity: 0.18, stroke: isSel ? undefined : litColor }
-                      : { transition: pressed ? "fill 120ms ease-out" : undefined }
-                }
-                strokeWidth={isSel ? 3 : isDown ? 2 : isLit ? 2 : 1}
+                      ? { fill: litColor, fillOpacity: 0.18, stroke: litColor }
+                      : { transition: pressed ? "fill 120ms ease-out" : undefined }),
+                  ...(isSel ? { stroke: "var(--select)" } : {}),
+                }}
+                strokeWidth={isSel ? 2.5 : isDown ? 2 : isLit ? 2 : 1}
               />
               {sensor !== undefined && (
                 // A horizontal wheel seen from above: ridges across the cap and
@@ -510,7 +594,7 @@ export default function Keyboard({
                   <text
                     x={b.x + G + 4}
                     y={b.y + b.h - G - 3}
-                    className="fill-violet-300 text-[8px]"
+                    className={(tone === "accent" ? "fill-white " : "fill-violet-300 ") + "text-[8px]"}
                   >
                     {howGroups(acts)
                       .map(([how]) => HOW_JA[how])
@@ -519,7 +603,7 @@ export default function Keyboard({
                 </g>
               )}
               <g transform={`translate(${b.x + b.w / 2} ${b.y + b.h / 2})`}>
-                {ghost ? <KeyLabel label={ghost} dim /> : <KeyLabel label={label} />}
+                {ghost ? <KeyLabel label={ghost} tone="dim" /> : <KeyLabel label={label} tone={tone} />}
               </g>
               {transparent && (
                 <text x={b.x + G + 5} y={b.y + G + 13} className="fill-zinc-600 text-[9px]">
@@ -532,8 +616,9 @@ export default function Keyboard({
                   y={b.y + b.h - G - 3}
                   textAnchor="end"
                   className={
-                    "fill-sky-500/70 " +
-                    (tag(label.behavior).length > 3 ? "text-[7px]" : "text-[8px]")
+                    (tone === "accent" ? "fill-white/75 " : "fill-zinc-500 ") +
+                    "font-mono " +
+                    (tag(label.behavior).length > 3 ? "text-[6.5px]" : "text-[7.5px]")
                   }
                 >
                   {tag(label.behavior)}

@@ -42,7 +42,7 @@ writes anything.
 |---|---|
 | `demo/roba.json` | the fixture; regenerate with `demo/make_fixture.py` (a `zmkrt snapshot` file run through the server's own labelling + roBa.dtsi) |
 | `demo/mock.ts` | the `/api/*` stand-in. It is not the server: the pytest suite proves the real routes |
-| `demo/shoot.mjs` | screenshots of the demo through the installed Chrome (DevTools protocol, nothing installed): `node demo/shoot.mjs http://127.0.0.1:5173/ <dir> <prefix>`. Opens the 小窓 for real and fails if it does not follow a layer change |
+| `demo/shoot.mjs` | screenshots of the demo through the installed Chrome (DevTools protocol, nothing installed): `node demo/shoot.mjs http://127.0.0.1:5173/ <dir> <prefix>` writes the keymap screen (DEFAULT, NUM, the inspector), the 小窓 and the 小窓 after a layer change (it fails if the window does not follow); `TABS=1` adds the other three screens |
 
 `pnpm exec vite preview --mode demo` serves the *built* bundle (`static/`) with the
 same demo API — the way to check the build, whose CSS reaches the 小窓 as a
@@ -77,7 +77,26 @@ pnpm test                   # vitest: geometry (layout maths), prettyKeycode and
 | `src/components/BindingForm.tsx` | behaviour picker + metadata-driven parameter forms (shared) |
 | `src/components/KeyEditor.tsx` | the keymap tab's editor: current binding + `BindingForm` |
 | `src/components/LayerSidebar.tsx` | layer list, rename, reorder, add/remove/restore |
+| `src/index.css` | the studio theme (see below) and the board's tokens: caps, plates, the hold badge, the layer-key accent — one set for the board and the 小窓 |
+| `src/components/BoardTabs.tsx` | the card under the board: コンボ / レイヤー切替キー tabs, with counts |
 | `src/pip.ts` | 小窓 (Document Picture-in-Picture): which layer it draws (the practice-mode reducer), copying the page's styles into it, the API's types |
 | `src/components/KeymapPip.tsx` | the window (`usePipWindow`) and what is drawn in it, fed by `/api/events?types=layers` — keystrokes never reach it |
 | `src/components/MiniBoard.tsx` | the board with legends only, sized by its viewBox |
 | `src/panels/*.tsx` | one panel per feature tab (macro, hold-tap, condlayer, combo, encoder, trackball); `ui.tsx` holds the shared shell and form primitives |
+
+## The studio theme (keymap screen only, for now)
+
+The keymap screen and the 小窓 use a light theme after conductor studio
+(warm-grey page, white cards, white caps on grey plates, layer keys in orange,
+hold actions as a purple badge). Fonts: Inter and JetBrains Mono (OFL), bundled
+from `@fontsource` — latin only, nothing fetched at run time.
+
+It is scoped: App sets `data-theme="studio"` on `<html>` only while the keymap
+tab is open (KeymapPip sets it on its own root). Inside the scope `index.css`
+turns Tailwind's zinc scale over (`bg-zinc-950` is the page, `bg-zinc-900` a
+card, `text-zinc-100` the ink) and darkens the light accents, so components
+follow without class changes. The other screens (マクロ, 条件レイヤー,
+トラックボール) keep the dark look until they are redone; their screenshots are
+byte-identical before and after the change. What the scope does not reach:
+hex colours written into a component (the board's pressed / combo highlight).
+

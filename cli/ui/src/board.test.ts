@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toBoxes, UNIT } from "./geometry";
-import { activeCombos, capText, COMBO_COLORS, comboColor, comboPath, holdtapSlotFor, keyCenter, ribbonPath } from "./board";
-import type { ComboEntry, HoldtapSlot } from "./types";
+import { activeCombos, capText, COMBO_COLORS, comboColor, comboPath, holdtapSlotFor, isLayerKey, keyCenter, ribbonPath } from "./board";
+import type { Behavior, ComboEntry, HoldtapSlot } from "./types";
 
 const boxes = toBoxes([
   { pos: 0, x: 0, y: 0, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
@@ -85,5 +85,25 @@ describe("comboColor", () => {
     expect(comboColor(0)).toBe(COMBO_COLORS[0]);
     expect(comboColor(COMBO_COLORS.length)).toBe(COMBO_COLORS[0]);
     expect(comboColor(1)).not.toBe(comboColor(2));
+  });
+});
+
+describe("isLayerKey", () => {
+  const hid = { name: "Key", type: "hid_usage", keyboard_max: 255, consumer_max: 1024 } as const;
+  const layer = { name: "Layer", type: "layer_id" } as const;
+  const byId = new Map<number, Behavior>([
+    [8, { id: 8, display_name: "Key Press", metadata: [{ param1: [hid], param2: [] }] }],
+    [20, { id: 20, display_name: "Momentary Layer", metadata: [{ param1: [layer], param2: [] }] }],
+    [26, { id: 26, display_name: "Layer-Tap", metadata: [{ param1: [layer], param2: [hid] }] }],
+    [30, { id: 30, display_name: "Mod-Tap", metadata: [{ param1: [hid], param2: [hid] }] }],
+  ]);
+  it("is a behaviour that takes a layer, whichever parameter it is", () => {
+    expect(isLayerKey({ behavior_id: 20 }, byId)).toBe(true);
+    expect(isLayerKey({ behavior_id: 26 }, byId)).toBe(true);
+  });
+  it("is not a key that types, a mod-tap, or a behaviour nobody described", () => {
+    expect(isLayerKey({ behavior_id: 8 }, byId)).toBe(false);
+    expect(isLayerKey({ behavior_id: 30 }, byId)).toBe(false);
+    expect(isLayerKey({ behavior_id: 99 }, byId)).toBe(false);
   });
 });

@@ -8,10 +8,12 @@
  *   node demo/shoot.mjs http://127.0.0.1:5174/ <out-dir> <prefix>
  *
  * Writes <prefix>-keymap-DEFAULT.png, <prefix>-keymap-NUM.png,
+ * <prefix>-keymap-inspector.png (DEFAULT, the SPACE / NUM thumb key selected),
  * <prefix>-pip.png (the 小窓, opened for real by clicking its button —
  * a trusted CDP click counts as the user activation the API asks for) and
  * <prefix>-pip-follow.png (the same window after the demo stream has moved
- * to another layer; the script fails if it does not follow).
+ * to another layer; the script fails if it does not follow). TABS=1 adds
+ * <prefix>-tab-{macro,condlayer,trackball}.png, to check those did not change.
  * Development only; never part of the build.
  */
 import { spawn } from "node:child_process";
@@ -124,6 +126,31 @@ try {
   await clickText("NUM");
   await sleep(300);
   await shot("keymap-NUM");
+
+  // The key inspector: DEFAULT, the SPACE / NUM thumb key (position 38).
+  await clickText("DEFAULT");
+  await evaluate(`(() => {
+    const caps = document.querySelectorAll("svg g.cursor-pointer");
+    caps[38].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  })()`);
+  await sleep(500);
+  await shot("keymap-inspector");
+
+  // The other screens, only to see that they did not change (TABS=1).
+  if (process.env.TABS) {
+    for (const [label, name] of [["マクロ", "macro"], ["条件レイヤー", "condlayer"], ["トラックボール", "trackball"]]) {
+      await evaluate(`(() => {
+        const b = [...document.querySelectorAll("nav button, aside button, button")]
+          .find((e) => e.getAttribute("title") === ${JSON.stringify(label)} || e.getAttribute("aria-label") === ${JSON.stringify(label)} || e.textContent.includes(${JSON.stringify(label)}));
+        if (!b) throw new Error("no tab " + ${JSON.stringify(label)});
+        b.click();
+      })()`);
+      await sleep(600);
+      await shot(`tab-${name}`);
+    }
+    await evaluate(`[...document.querySelectorAll("button")].find((e) => e.getAttribute("title") === "キーマップ" || e.textContent.includes("キーマップ")).click()`);
+    await sleep(400);
+  }
 
   // The 小窓: find its button, click it with a real (trusted) mouse event.
   const box = await evaluate(`(() => {

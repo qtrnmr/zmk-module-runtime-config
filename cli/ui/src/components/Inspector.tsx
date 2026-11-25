@@ -47,7 +47,7 @@ export default function Inspector(props: InspectorProps) {
 
   if (!selection) return null;
   return (
-    <aside className="flex h-full w-[360px] min-w-0 animate-[slideIn_150ms_ease-out] flex-col border-l border-zinc-800 bg-zinc-950">
+    <aside className="flex h-full w-[360px] min-w-0 animate-[slideIn_150ms_ease-out] flex-col border-l border-zinc-800 bg-zinc-900">
       <header className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2">
         <h2 className="min-w-0 truncate text-sm font-semibold text-zinc-200">
           {title(selection, props)}

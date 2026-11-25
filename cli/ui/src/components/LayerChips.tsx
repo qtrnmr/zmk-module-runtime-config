@@ -268,8 +268,8 @@ export default function LayerChips({
         className={
           "group flex items-center rounded-lg text-sm transition-colors " +
           (l.index === current
-            ? "bg-sky-600 font-semibold text-white shadow-md shadow-sky-900/50"
-            : "text-zinc-200 hover:bg-zinc-800") +
+            ? "bg-zinc-800 font-semibold text-zinc-100"
+            : "text-zinc-300 hover:bg-zinc-800/60") +
           (dragFrom !== null && dragFrom.index !== l.index
             ? " outline outline-1 outline-dashed outline-zinc-600"
             : "")
@@ -298,14 +298,20 @@ export default function LayerChips({
               (collapsed ? "justify-center py-1" : "gap-2 py-1.5 pl-1.5 pr-2")
             }
           >
-            <span
-              className={
-                "inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded px-1 font-mono text-[11px] " +
-                (l.index === current ? "bg-white/20 text-white" : c.badge)
-              }
-            >
-              {l.index}
-            </span>
+            {collapsed ? (
+              <span
+                className={
+                  "inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded px-1 font-mono text-[11px] " +
+                  (l.index === current ? "bg-zinc-100 text-zinc-900" : c.badge)
+                }
+              >
+                {l.index}
+              </span>
+            ) : (
+              // The group's colour as a dot, the name, the number after it:
+              // the order you scan a list of names in.
+              <span className={"h-2.5 w-2.5 shrink-0 rounded-full " + c.bar} />
+            )}
             {activeIds?.has(l.id) && (
               <span
                 title="このレイヤーはいま有効です"
@@ -313,6 +319,11 @@ export default function LayerChips({
               />
             )}
             {!collapsed && <span className="truncate">{layerLabel(l)}</span>}
+            {!collapsed && (
+              <span className="ml-auto shrink-0 pl-1 font-mono text-[11px] font-normal text-zinc-500">
+                {l.index}
+              </span>
+            )}
           </button>
         )}
         {!collapsed && !!marks.length && (
@@ -322,7 +333,7 @@ export default function LayerChips({
             onMouseLeave={tip.hide}
             className={
               "shrink-0 cursor-help px-1 font-mono text-[10px] leading-none " +
-              (l.index === current ? "text-sky-100/70" : "text-zinc-600")
+              (l.index === current ? "text-zinc-500" : "text-zinc-600")
             }
           >
             {marks.join("")}
@@ -334,8 +345,7 @@ export default function LayerChips({
             disabled={disabled}
             title="グループへ移動"
             className={
-              "hidden px-1 leading-none group-hover:block disabled:hidden " +
-              (l.index === current ? "text-sky-100 hover:text-white" : "text-zinc-500 hover:text-zinc-200")
+              "hidden px-1 leading-none text-zinc-500 group-hover:block hover:text-zinc-200 disabled:hidden"
             }
           >
             ⋯
@@ -346,8 +356,7 @@ export default function LayerChips({
           disabled={disabled || collapsed}
           title="削除"
           className={
-            "hidden pr-2 group-hover:block disabled:hidden " +
-            (l.index === current ? "text-sky-200 hover:text-white" : "text-zinc-500 hover:text-red-400")
+            "hidden pr-2 text-zinc-500 group-hover:block hover:text-red-400 disabled:hidden"
           }
         >
           ×
@@ -457,7 +466,7 @@ export default function LayerChips({
   return (
     <aside
       className={
-        "m-3 flex min-h-0 flex-col self-start overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900/80 shadow-xl shadow-black/40 backdrop-blur transition-[width] duration-150 " +
+        "flex min-h-0 flex-col overflow-hidden border-r border-zinc-800 bg-zinc-900 transition-[width] duration-150 " +
         (collapsed ? "w-11" : "w-56")
       }
     >

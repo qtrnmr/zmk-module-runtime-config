@@ -1,38 +1,63 @@
 import { useMemo } from "react";
-import { bounds, toBoxes } from "../geometry";
-import type { Layer, LayoutKey } from "../types";
-import { KeyLabel } from "./Keyboard";
+import { isLayerKey } from "../board";
+import { decorFor } from "../decor";
+import { bounds, toBoxes, UNIT } from "../geometry";
+import type { Behavior, Layer, LayoutKey } from "../types";
+import { KeyLabel, Plates } from "./Keyboard";
 
-const PAD = 6;
+const PAD = 14;
 const G = 3;
 
 /**
  * The board, legends only: no selection, no tooltips, no combos. Drawn in the
- * same layout units as the main board, so the SVG's viewBox does the shrinking
- * and the 小窓 can be any size.
+ * same layout units, with the same caps, plates and accent as the main board
+ * (the tokens in index.css), so the SVG's viewBox does the shrinking and the
+ * 小窓 can be any size.
  */
 export default function MiniBoard({
   layout,
   layer,
   base,
+  behaviors,
 }: {
-  layout: { keys: LayoutKey[] };
+  layout: { name: string; keys: LayoutKey[] };
   layer: Layer;
   /** For ▽ keys: they show, dimmed, what they fall through to. */
   base: Layer;
+  /** To tell the layer keys (drawn in the accent colour) from the rest. */
+  behaviors: Behavior[];
 }) {
   const boxes = useMemo(() => toBoxes(layout.keys), [layout.keys]);
-  const { minX, minY, maxX, maxY } = useMemo(() => bounds(boxes), [boxes]);
+  const byId = useMemo(() => new Map(behaviors.map((b) => [b.id, b])), [behaviors]);
+  const tb = decorFor(layout)?.trackball;
+  const extra = useMemo(
+    () => (tb ? [{ cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT }] : []),
+    [tb],
+  );
   if (!boxes.length) return null;
-  const viewBox = [minX - PAD, minY - PAD, maxX - minX + PAD * 2, maxY - minY + PAD * 2].join(" ");
+  let { minX, minY, maxX, maxY } = bounds(boxes);
+  for (const c of extra) {
+    minX = Math.min(minX, c.cx - c.r);
+    minY = Math.min(minY, c.cy - c.r);
+    maxX = Math.max(maxX, c.cx + c.r);
+    maxY = Math.max(maxY, c.cy + c.r);
+  }
+  const area = { minX: minX - PAD, minY: minY - PAD, maxX: maxX + PAD, maxY: maxY + PAD };
+  const viewBox = [area.minX, area.minY, area.maxX - area.minX, area.maxY - area.minY].join(" ");
 
   return (
     <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="h-full w-full">
+      <Plates boxes={boxes} extra={extra} area={area} />
+      {extra.map((c, i) => (
+        <circle key={i} cx={c.cx} cy={c.cy} r={c.r} className="cap-dim" strokeWidth={1} />
+      ))}
       {boxes.map((b) => {
-        const label = layer.bindings[b.pos]?.label;
+        const binding = layer.bindings[b.pos];
+        const label = binding?.label;
         if (!label) return null;
         const transparent = "text" in label && label.text === "▽";
         const ghost = transparent ? base.bindings[b.pos]?.label : undefined;
+        const accent = !transparent && isLayerKey(binding, byId);
         return (
           <g key={b.pos} transform={`rotate(${b.deg} ${b.cx} ${b.cy})`}>
             <rect
@@ -42,10 +67,14 @@ export default function MiniBoard({
               height={b.h - 2 * G}
               rx={7}
               strokeWidth={1}
-              className={transparent ? "fill-zinc-900/60 stroke-zinc-800" : "fill-zinc-800 stroke-zinc-700"}
+              className={transparent ? "cap-dim" : accent ? "cap-accent" : "cap"}
             />
             <g transform={`translate(${b.x + b.w / 2} ${b.y + b.h / 2})`}>
-              {ghost ? <KeyLabel label={ghost} dim /> : <KeyLabel label={label} />}
+              {ghost ? (
+                <KeyLabel label={ghost} tone="dim" />
+              ) : (
+                <KeyLabel label={label} tone={accent ? "accent" : "normal"} />
+              )}
             </g>
           </g>
         );

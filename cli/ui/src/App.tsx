@@ -22,14 +22,13 @@ import {
 } from "./practice";
 import { decorFor } from "./decor";
 import ChangeLog from "./components/ChangeLog";
-import ComboList from "./components/ComboList";
+import BoardTabs from "./components/BoardTabs";
 import ConfirmDialog from "./components/ConfirmDialog";
 import Inspector from "./components/Inspector";
 import KeymapPip, { usePipWindow } from "./components/KeymapPip";
 import Keyboard from "./components/Keyboard";
 import LayerChips, { type RemovedLayer } from "./components/LayerChips";
 import LayerEntry from "./components/LayerEntry";
-import LayerKeyList from "./components/LayerKeyList";
 import PracticeStrip from "./components/PracticeStrip";
 import Rail from "./components/Rail";
 import Toast from "./components/Toast";
@@ -82,6 +81,16 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(ENTRY_HIDDEN_KEY, entryHidden ? "1" : "0");
   }, [entryHidden]);
+
+  // The studio look (light, after conductor studio) covers the keymap screen
+  // only for now: the other screens keep the dark one until they are redone.
+  // On <html>, not on this tree, so the tooltip, the menus and the key picker
+  // (portals into <body>) come along. See index.css for how the scope works.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (tab === "keymap") root.dataset.theme = "studio";
+    else delete root.dataset.theme;
+  }, [tab]);
 
   /** Layers present at first load, so layers that disappear can be offered for restore. */
   const initialLayers = useRef<Layer[] | null>(null);
@@ -298,6 +307,7 @@ export default function App() {
           loadingFeatures={loadingFeatures}
           practice={practice !== null}
           onPractice={() => (practice ? stopPractice() : startPractice())}
+          showCounts={tab !== "keymap" /* the keymap screen has them in its status bar */}
           pipOpen={pip.win !== null}
           onPip={() =>
             pip.win ? pip.close() : void pip.open().catch((e) => setToast(String(e)))
@@ -321,73 +331,44 @@ export default function App() {
         </div>
 
         {tab === "keymap" ? (
-          <div className="grid min-h-0 grid-cols-[auto_minmax(0,1fr)]">
-            {/* The layer card and the combo list share one column; both give
-                the width back to the board while the inspector is open. */}
-            <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-              <LayerChips
-                layers={state.keymap.layers}
-                current={layer.index}
-                onSelect={setLayerIdx}
-                activeIds={activeLayerIds}
-                availableLayers={state.keymap.available_layers}
-                maxNameLength={state.keymap.max_layer_name_length}
-                disabled={!!locked || busy}
-                collapsed={selection !== null}
-                removed={removed}
-                onRename={(id, name) =>
-                  void run(() => layerOp("rename", { layer_id: id, name }), "名前を変更しました")
-                }
-                onMove={(start, dest) =>
-                  void runLayer(() => layerOp("move", { start, dest }), "並び替えました")
-                }
-                onAdd={() => void runLayer(() => layerOp("add", {}), "レイヤーを追加しました")}
-                onRemove={(index) =>
-                  void runLayer(() => layerOp("remove", { index }), "レイヤーを削除しました")
-                }
-                onRestore={(id, at) =>
-                  void runLayer(
-                    () => layerOp("restore", { layer_id: id, at_index: at }),
-                    "復元しました",
-                  )
-                }
-                groups={meta?.groups ?? []}
-                suggested={meta?.suggested}
-                onGroups={(g) => void saveGroups(g)}
-                entryHidden={entryHidden}
-                onShowEntry={() => setEntryHidden(false)}
-                activators={activators}
-              />
-              {selection === null && (
-                <>
-                <ComboList
-                  combos={features?.combos ?? null}
-                  layers={state.keymap.layers}
-                  base={state.keymap.layers[0]}
-                  currentLayer={layer.index}
-                  selected={null /* the card hides while the inspector is open */}
-                  hover={hoverCombo}
-                  onHover={setHoverCombo}
-                  onSelect={setSelection}
-                  showCombos={showCombos}
-                  onToggleCombos={setShowCombos}
-                />
-                <LayerKeyList
-                  byTarget={activators}
-                  layers={state.keymap.layers}
-                  base={state.keymap.layers[0]}
-                  currentLayer={layer.index}
-                  hover={hoverKey}
-                  onHover={setHoverKey}
-                  onGo={(index, pos) => {
-                    setLayerIdx(index);
-                    setSelection({ kind: "key", pos });
-                  }}
-                />
-                </>
-              )}
-            </div>
-            <div className="flex min-h-0 flex-col">
+          <div className="flex min-h-0 flex-col">
+          <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)]">
+            {/* The layer list is the sidebar; it narrows to the numbers while
+                the inspector is open, to give the board the width back. */}
+            <LayerChips
+              layers={state.keymap.layers}
+              current={layer.index}
+              onSelect={setLayerIdx}
+              activeIds={activeLayerIds}
+              availableLayers={state.keymap.available_layers}
+              maxNameLength={state.keymap.max_layer_name_length}
+              disabled={!!locked || busy}
+              collapsed={selection !== null}
+              removed={removed}
+              onRename={(id, name) =>
+                void run(() => layerOp("rename", { layer_id: id, name }), "名前を変更しました")
+              }
+              onMove={(start, dest) =>
+                void runLayer(() => layerOp("move", { start, dest }), "並び替えました")
+              }
+              onAdd={() => void runLayer(() => layerOp("add", {}), "レイヤーを追加しました")}
+              onRemove={(index) =>
+                void runLayer(() => layerOp("remove", { index }), "レイヤーを削除しました")
+              }
+              onRestore={(id, at) =>
+                void runLayer(
+                  () => layerOp("restore", { layer_id: id, at_index: at }),
+                  "復元しました",
+                )
+              }
+              groups={meta?.groups ?? []}
+              suggested={meta?.suggested}
+              onGroups={(g) => void saveGroups(g)}
+              entryHidden={entryHidden}
+              onShowEntry={() => setEntryHidden(false)}
+              activators={activators}
+            />
+            <div className="flex min-h-0 min-w-0 flex-col">
               {!entryHidden && !practice && (
                 <LayerEntry
                   layer={layer}
@@ -429,7 +410,40 @@ export default function App() {
                   markPos={hoverKey}
                 />
               </div>
+              <BoardTabs
+                showCombos={showCombos}
+                onToggleCombos={setShowCombos}
+                combo={{
+                  combos: features?.combos ?? null,
+                  layers: state.keymap.layers,
+                  base: state.keymap.layers[0],
+                  currentLayer: layer.index,
+                  selected: selection?.kind === "combo" ? selection.index : null,
+                  hover: hoverCombo,
+                  onHover: setHoverCombo,
+                  onSelect: setSelection,
+                }}
+                layerKeys={{
+                  byTarget: activators,
+                  layers: state.keymap.layers,
+                  base: state.keymap.layers[0],
+                  currentLayer: layer.index,
+                  hover: hoverKey,
+                  onHover: setHoverKey,
+                  onGo: (index, pos) => {
+                    setLayerIdx(index);
+                    setSelection({ kind: "key", pos });
+                  },
+                }}
+              />
             </div>
+          </div>
+          <footer className="flex shrink-0 items-center gap-3 border-t border-zinc-800 bg-zinc-900 px-4 py-1 text-[11px] text-zinc-500">
+            <span className="font-medium text-zinc-300">{state.device.name}</span>
+            <span>{state.keymap.layers.length} レイヤー</span>
+            <span>{state.layout.keys.length} キー</span>
+            <span className="ml-auto font-mono">{state.device.serial_port}</span>
+          </footer>
           </div>
         ) : (
           <FeaturePanel

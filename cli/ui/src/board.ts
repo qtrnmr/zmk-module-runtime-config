@@ -1,6 +1,16 @@
 import type { KeyBox } from "./geometry";
+import { paramKind } from "./params";
 import { pretty } from "./prettyKeycode";
-import type { ComboEntry, Encoder, EncoderLayer, HoldtapSlot, Label, Layer } from "./types";
+import type { Behavior, ComboEntry, Encoder, EncoderLayer, HoldtapSlot, Label, Layer } from "./types";
+
+/** A key that changes layer: its behaviour takes a layer (MO, LT, TO, TG, and
+ *  roBa's LAYER_TAP_TO_*). The board draws these in the accent colour, so the
+ *  keys you hold to get somewhere else stand out from the ones that type. */
+export function isLayerKey(binding: { behavior_id: number }, byId: Map<number, Behavior>): boolean {
+  const meta = byId.get(binding.behavior_id)?.metadata?.[0];
+  if (!meta) return false;
+  return [meta.param1, meta.param2].some((descs) => paramKind(descs ?? []) === "layer_id");
+}
 
 /** One-line text for a label, for pills and knob captions. */
 export function labelText(label: Label | undefined, fallback = "—"): string {
