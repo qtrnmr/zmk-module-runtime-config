@@ -665,6 +665,57 @@ def host_allowed(header: str | None) -> bool:
     return name in ALLOWED_HOSTS
 
 
+# ---- who may talk to the server ------------------------------------------
+# Two checks run before any route, /api/events included:
+#
+#   Host    (host_allowed)   — DNS rebinding: a page on the attacker's name that
+#                              has been re-pointed at 127.0.0.1.
+#   Origin / Sec-Fetch-Site  (origin_allowed) — an ordinary page elsewhere that
+#                              sends a request here. No CORS header is ever
+#                              returned, so it could not *read* an answer, but a
+#                              text/plain POST needs no preflight and still ran
+#                              (a key write), and an EventSource still switched
+#                              the firmware monitor on. Both are 403 now.
+#
+# What is protected: requests made by a browser on behalf of a page whose
+# origin is not 127.0.0.1 / localhost (any port — the Vite dev server and its
+# proxy forward Origin: http://localhost:5173, and a worktree's WT_PORT varies).
+#
+# What is NOT protected:
+#   - other processes on this machine: anything that can open a socket to
+#     127.0.0.1 can send what it likes, headers included;
+#   - clients that send neither header (curl, scripts, a browser's own
+#     same-origin GET): they are let through, as before — that is the point
+#     of a local API;
+#   - pages on another *port* of 127.0.0.1 / localhost (another local dev
+#     server): same host, so same answer as ours;
+#   - a browser too old to send Sec-Fetch-Site on a GET without Origin.
+# And a side effect worth knowing: a link to http://127.0.0.1:8760/ clicked on
+# another site arrives with Sec-Fetch-Site: cross-site and gets the 403 too.
+# Open the UI by typing the URL, or with `zmkrt ui`.
+
+
+def origin_allowed(origin: str | None, fetch_site: str | None) -> bool:
+    """False when the browser says the request comes from another site.
+
+    `origin`: the Origin header, or None when absent. Present, it must be an
+    http(s) origin on one of ALLOWED_HOSTS, port free; "null" (a sandboxed
+    frame, a file:// page), an empty or malformed value is refused.
+    `fetch_site`: Sec-Fetch-Site, or None. "cross-site" is refused whatever
+    Origin says; "same-origin", "same-site" and "none" (typed in the address
+    bar) pass. Neither header at all passes."""
+    if fetch_site is not None and fetch_site.strip().lower() == "cross-site":
+        return False
+    if origin is None:
+        return True
+    try:
+        parts = urlsplit(origin.strip())
+        host = parts.hostname
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and host in ALLOWED_HOSTS
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "zmkrt-ui/0.1"
 
@@ -698,6 +749,9 @@ class Handler(BaseHTTPRequestHandler):
     def _dispatch(self, method: str) -> None:
         if not host_allowed(self.headers.get("Host")):
             self._json(403, {"error": "Host must be 127.0.0.1 or localhost"})
+            return
+        if not origin_allowed(self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site")):
+            self._json(403, {"error": "requests from another origin are refused"})
             return
         url = urlsplit(self.path)
         if (method, url.path) == ("GET", "/api/events"):

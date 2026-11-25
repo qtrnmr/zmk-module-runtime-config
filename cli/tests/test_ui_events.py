@@ -279,8 +279,47 @@ def test_no_cors_header_on_the_stream(srv):
     c.request("GET", "/api/events", headers={"Origin": "https://evil.example"})
     resp = c.getresponse()
     try:
-        assert resp.status == 200
+        assert resp.status == 403
         assert not [h for h, _ in resp.getheaders() if h.lower().startswith("access-control-")]
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("headers", [
+    {"Origin": "https://evil.example"},
+    {"Origin": "http://localhost.evil.example"},
+    {"Origin": "null"},
+    {"Sec-Fetch-Site": "cross-site"},   # an EventSource from another site
+])
+def test_another_origin_cannot_switch_the_monitor_on(srv, headers):
+    sess = StubSession()
+    port = srv(sess)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/api/events?types=layers", headers=headers)
+    resp = c.getresponse()
+    try:
+        assert resp.status == 403
+        assert sess.enabled == 0 and sess.clients == 0
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("headers", [
+    {},
+    {"Origin": "http://127.0.0.1:8760"},
+    {"Origin": "http://localhost:5173", "Sec-Fetch-Site": "same-origin"},
+    {"Sec-Fetch-Site": "same-origin"},
+])
+def test_our_own_page_or_no_headers_gets_the_stream(srv, headers):
+    sess = StubSession()
+    port = srv(sess)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/api/events", headers=headers)
+    resp = c.getresponse()
+    try:
+        assert resp.status == 200
+        assert _read_event(resp) == ("layers", sess.layers)
+        assert sess.enabled == 1
     finally:
         c.close()
 

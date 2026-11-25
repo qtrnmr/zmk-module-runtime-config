@@ -90,6 +90,24 @@ For API users: `GET /api/events` is the practice-mode stream (Server-Sent Events
 to collect just those features (an unknown name is a 400). The UI uses it so one edit costs a couple
 of serial round trips instead of the ~40 a full document takes.
 
+**Who can talk to the server.** It binds 127.0.0.1 only and returns no CORS header, and every
+request — the pages, the API, `/api/events` — goes through two checks first (403 otherwise):
+
+- `Host` must be `127.0.0.1` or `localhost` (any port). This stops DNS rebinding: a page on an
+  attacker's name re-pointed at 127.0.0.1.
+- `Origin`, when sent, must be an http(s) origin on `127.0.0.1` or `localhost` (any port, so the
+  Vite dev server and its proxy work), and `Sec-Fetch-Site` must not be `cross-site`. This stops a
+  page on another site from writing to the keyboard with a preflight-free `text/plain` POST, or
+  switching the firmware monitor on with an `EventSource` — things it could do before even though it
+  could never read the answer.
+
+Not protected: other processes on the same machine (anything that can reach 127.0.0.1 can send any
+header it likes); clients that send neither `Origin` nor `Sec-Fetch-Site` (curl, scripts — let
+through on purpose); pages served from another port of 127.0.0.1 / localhost (another local dev
+server counts as "ours"); browsers too old to send `Sec-Fetch-Site`. A link to the UI clicked on
+another website is refused too (`Sec-Fetch-Site: cross-site`) — open it by typing the URL or with
+`zmkrt ui`.
+
 ```bash
 zmkrt ui                 # open http://127.0.0.1:8760 in the browser
 zmkrt ui --no-open       # start the server only (for `pnpm dev` in cli/ui)

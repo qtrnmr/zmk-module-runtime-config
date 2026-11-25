@@ -216,7 +216,8 @@ def test_no_cors_headers_so_other_origins_cannot_read(srv):
     c.request("GET", "/api/state", headers={"Origin": "https://evil.example"})
     r = c.getresponse()
     r.read()
-    assert r.status == 200
+    assert r.status == 403  # refused outright now (origin_allowed) ...
+    # ... and even a refusal carries nothing that would let a page read it
     assert not [h for h, _ in r.getheaders() if h.lower().startswith("access-control-")]
     # and a preflight gets nothing that would let a JSON POST through
     c.request("OPTIONS", "/api/key", headers={
@@ -226,3 +227,77 @@ def test_no_cors_headers_so_other_origins_cannot_read(srv):
     r.read()
     assert r.status >= 400
     assert not [h for h, _ in r.getheaders() if h.lower().startswith("access-control-")]
+
+
+# ---- other origins: Origin / Sec-Fetch-Site ---------------------------------
+#: What a browser sends for a page on another site (or one that hides its
+#: origin), and what it sends for ours. `{port}` is the test server's.
+FOREIGN = [
+    {"Origin": "https://evil.example"},
+    {"Origin": "http://localhost.evil.example:{port}"},   # a prefix is not a host
+    {"Origin": "http://127.0.0.1.nip.io:{port}"},
+    {"Origin": "null"},                                    # sandboxed frame, file://
+    {"Origin": ""},
+    {"Sec-Fetch-Site": "cross-site"},                      # a GET carries no Origin
+    {"Origin": "http://127.0.0.1:{port}", "Sec-Fetch-Site": "cross-site"},
+]
+OURS = [
+    {},                                                    # curl, scripts
+    {"Origin": "http://127.0.0.1:{port}"},
+    {"Origin": "http://localhost:5173"},                   # Vite dev, through its proxy
+    {"Origin": "http://LOCALHOST:5174", "Sec-Fetch-Site": "same-origin"},
+    {"Sec-Fetch-Site": "same-origin"},
+    {"Sec-Fetch-Site": "none"},                            # typed in the address bar
+]
+
+
+def _fmt(headers: dict, port: int) -> dict:
+    return {k: v.format(port=port) for k, v in headers.items()}
+
+
+def _send(port, method, path, headers, body=None, content_type="application/json"):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    h = dict(headers)
+    if body is not None:
+        h["Content-Type"] = content_type
+    c.request(method, path, body=body, headers=h)
+    r = c.getresponse()
+    data = r.read()
+    return r.status, data
+
+
+@pytest.mark.parametrize("headers", FOREIGN)
+@pytest.mark.parametrize("content_type", ["application/json", "text/plain"])
+def test_a_post_from_another_origin_never_reaches_the_keyboard(srv, headers, content_type):
+    """text/plain is the case that matters: a page can send it without a
+    preflight, so before this check the write ran and only the answer was lost."""
+    sess, port = srv
+    before = len(backup.read_backup_log())
+    st, _ = _send(port, "POST", "/api/layer/rename", _fmt(headers, port),
+                  json.dumps({"layer_id": 0, "name": "PWNED"}), content_type)
+    assert st == 403
+    assert sess.k.calls == []
+    assert len(backup.read_backup_log()) == before
+
+
+@pytest.mark.parametrize("headers", OURS)
+def test_a_post_from_our_own_page_or_without_headers_goes_through(srv, headers):
+    sess, port = srv
+    st, body = _send(port, "POST", "/api/layer/rename", _fmt(headers, port),
+                     json.dumps({"layer_id": 0, "name": "BASE"}))
+    assert st == 200 and json.loads(body)["ok"] is True
+    assert ("rename", 0, "BASE") in sess.k.calls
+
+
+@pytest.mark.parametrize("headers", FOREIGN)
+def test_a_get_from_another_origin_is_refused(srv, headers):
+    _, port = srv
+    assert _send(port, "GET", "/api/state", _fmt(headers, port))[0] == 403
+    assert _send(port, "GET", "/", _fmt(headers, port))[0] == 403
+
+
+@pytest.mark.parametrize("headers", OURS)
+def test_a_get_from_our_own_page_or_without_headers_is_served(srv, headers):
+    _, port = srv
+    st, body = _send(port, "GET", "/api/state", _fmt(headers, port))
+    assert st == 200 and json.loads(body)["stub"] is True
