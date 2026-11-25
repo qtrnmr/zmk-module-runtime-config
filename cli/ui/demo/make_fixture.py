@@ -29,8 +29,10 @@ from pathlib import Path
 import zmk_runtime_cli.proto  # noqa: F401  sets sys.path
 import keymap_pb2
 
+from zmk_runtime_cli import macro_dsl, rip_client
 from zmk_runtime_cli.holdtap_client import FLAVORS
 from zmk_runtime_cli.ui import features as F
+from zmk_runtime_cli.ui import labels
 from zmk_runtime_cli.ui.native_client import keymap_to_dict
 from zmk_runtime_cli.ui.state import (_keymap_with_labels, keycode_table,
                                       reverse_keycodes)
@@ -119,11 +121,27 @@ def features_doc(layers_by_index: dict[int, str], behaviors: list[dict]) -> dict
            "ccw": dict(label(_kp("C_VOL_UP")), tap_ms=20)}
     encoder_layers = [{"layer": n, **json.loads(json.dumps(vol))} for n in (0, 1, 2, 5)]
 
-    holdtap = {"tapping_term_ms": 200, "quick_tap_ms": 0, "require_prior_idle_ms": 0,
+    # Read back from the device on 2026-09-13 (.zmkrt-backup.jsonl, the
+    # `before` of each ui_*_set): hold-tap slot 0 (the other two are declared
+    # the same way in roBa.keymap), the one trackball processor, and slot 7's
+    # two macro steps while it held them — put in slot 0 so the macro page
+    # opens on something. The slot count is 8: slot 7 exists.
+    holdtap = {"tapping_term_ms": 200, "quick_tap_ms": -1, "require_prior_idle_ms": -1,
                "flavor": "hold-preferred", "flavor_index": 0, "found": True}
+    left = keycode_table()["LEFT"]
+    macro = [{"type": 1, "keycode": left, "wait_ms": 50, "tap_ms": 0},
+             {"type": 2, "keycode": left, "wait_ms": 0, "tap_ms": 0}]
+    for step in macro:
+        step["label"] = labels.keycode_text(step["keycode"], rev)
+    mouse = {"id": 0, "name": "mouse", "scale_multiplier": 1, "scale_divisor": 1,
+             "rotation_degrees": 0, "temp_layer_enabled": False, "temp_layer_layer": 0,
+             "temp_layer_activation_delay_ms": 100, "temp_layer_deactivation_delay_ms": 500,
+             "active_layers": 0, "axis_snap_mode": 0, "axis_snap_threshold": 100,
+             "axis_snap_timeout_ms": 1000, "xy_to_scroll_enabled": False,
+             "xy_swap_enabled": False, "x_invert": False, "y_invert": False}
     return {
-        "macros": {"available": True, "max_steps": 32,
-                   "slots": [{"slot": s, "steps": []} for s in range(4)]},
+        "macros": {"available": True, "max_steps": macro_dsl.MAX_STEPS,
+                   "slots": [{"slot": s, "steps": macro if s == 0 else []} for s in range(8)]},
         "holdtaps": {"available": True, "flavors": list(FLAVORS), "slots": [
             dict(holdtap, slot=s, behavior_id=bid) for s, bid in enumerate((35, 32, 29))]},
         "condlayers": {"available": True, "entries": [
@@ -134,8 +152,7 @@ def features_doc(layers_by_index: dict[int, str], behaviors: list[dict]) -> dict
         "combos": {"available": True, "entries": combos},
         "encoder": {"available": True, "sensors": [{"index": 0, "name": "encoder"}],
                     "bindings": [{"sensor": 0, "layers": encoder_layers}]},
-        "trackball": {"available": False,
-                      "error": "デモの固定データにはトラックボールの設定がありません"},
+        "trackball": {"available": True, "processors": [mouse], "fields": rip_client.FIELD_UI},
     }
 
 

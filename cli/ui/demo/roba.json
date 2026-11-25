@@ -6847,7 +6847,22 @@
    "slots": [
     {
      "slot": 0,
-     "steps": []
+     "steps": [
+      {
+       "type": 1,
+       "keycode": 458832,
+       "wait_ms": 50,
+       "tap_ms": 0,
+       "label": "LEFT"
+      },
+      {
+       "type": 2,
+       "keycode": 458832,
+       "wait_ms": 0,
+       "tap_ms": 0,
+       "label": "LEFT"
+      }
+     ]
     },
     {
      "slot": 1,
@@ -6859,6 +6874,22 @@
     },
     {
      "slot": 3,
+     "steps": []
+    },
+    {
+     "slot": 4,
+     "steps": []
+    },
+    {
+     "slot": 5,
+     "steps": []
+    },
+    {
+     "slot": 6,
+     "steps": []
+    },
+    {
+     "slot": 7,
      "steps": []
     }
    ]
@@ -6874,8 +6905,8 @@
    "slots": [
     {
      "tapping_term_ms": 200,
-     "quick_tap_ms": 0,
-     "require_prior_idle_ms": 0,
+     "quick_tap_ms": -1,
+     "require_prior_idle_ms": -1,
      "flavor": "hold-preferred",
      "flavor_index": 0,
      "found": true,
@@ -6884,8 +6915,8 @@
     },
     {
      "tapping_term_ms": 200,
-     "quick_tap_ms": 0,
-     "require_prior_idle_ms": 0,
+     "quick_tap_ms": -1,
+     "require_prior_idle_ms": -1,
      "flavor": "hold-preferred",
      "flavor_index": 0,
      "found": true,
@@ -6894,8 +6925,8 @@
     },
     {
      "tapping_term_ms": 200,
-     "quick_tap_ms": 0,
-     "require_prior_idle_ms": 0,
+     "quick_tap_ms": -1,
+     "require_prior_idle_ms": -1,
      "flavor": "hold-preferred",
      "flavor_index": 0,
      "found": true,
@@ -7334,8 +7365,110 @@
    ]
   },
   "trackball": {
-   "available": false,
-   "error": "デモの固定データにはトラックボールの設定がありません"
+   "available": true,
+   "processors": [
+    {
+     "id": 0,
+     "name": "mouse",
+     "scale_multiplier": 1,
+     "scale_divisor": 1,
+     "rotation_degrees": 0,
+     "temp_layer_enabled": false,
+     "temp_layer_layer": 0,
+     "temp_layer_activation_delay_ms": 100,
+     "temp_layer_deactivation_delay_ms": 500,
+     "active_layers": 0,
+     "axis_snap_mode": 0,
+     "axis_snap_threshold": 100,
+     "axis_snap_timeout_ms": 1000,
+     "xy_to_scroll_enabled": false,
+     "xy_swap_enabled": false,
+     "x_invert": false,
+     "y_invert": false
+    }
+   ],
+   "fields": [
+    {
+     "name": "scale-multiplier",
+     "kind": "int",
+     "info_key": "scale_multiplier"
+    },
+    {
+     "name": "scale-divisor",
+     "kind": "int",
+     "info_key": "scale_divisor"
+    },
+    {
+     "name": "rotation",
+     "kind": "int",
+     "info_key": "rotation_degrees"
+    },
+    {
+     "name": "x-invert",
+     "kind": "bool",
+     "info_key": "x_invert"
+    },
+    {
+     "name": "y-invert",
+     "kind": "bool",
+     "info_key": "y_invert"
+    },
+    {
+     "name": "xy-swap",
+     "kind": "bool",
+     "info_key": "xy_swap_enabled"
+    },
+    {
+     "name": "xy-to-scroll",
+     "kind": "bool",
+     "info_key": "xy_to_scroll_enabled"
+    },
+    {
+     "name": "axis-snap-mode",
+     "kind": "enum",
+     "options": [
+      "none",
+      "x",
+      "y"
+     ],
+     "info_key": "axis_snap_mode"
+    },
+    {
+     "name": "axis-snap-threshold",
+     "kind": "int",
+     "info_key": "axis_snap_threshold"
+    },
+    {
+     "name": "axis-snap-timeout",
+     "kind": "int",
+     "info_key": "axis_snap_timeout_ms"
+    },
+    {
+     "name": "temp-layer-enabled",
+     "kind": "bool",
+     "info_key": "temp_layer_enabled"
+    },
+    {
+     "name": "temp-layer-layer",
+     "kind": "layer",
+     "info_key": "temp_layer_layer"
+    },
+    {
+     "name": "temp-layer-activation-delay",
+     "kind": "int",
+     "info_key": "temp_layer_activation_delay_ms"
+    },
+    {
+     "name": "temp-layer-deactivation-delay",
+     "kind": "int",
+     "info_key": "temp_layer_deactivation_delay_ms"
+    },
+    {
+     "name": "active-layers",
+     "kind": "int",
+     "info_key": "active_layers"
+    }
+   ]
   }
  },
  "ui_meta": {

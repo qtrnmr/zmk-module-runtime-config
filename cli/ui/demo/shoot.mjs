@@ -13,7 +13,8 @@
  * a trusted CDP click counts as the user activation the API asks for) and
  * <prefix>-pip-follow.png (the same window after the demo stream has moved
  * to another layer; the script fails if it does not follow). TABS=1 adds
- * <prefix>-tab-{macro,condlayer,trackball}.png, to check those did not change.
+ * <prefix>-tab-{macro,condlayer,trackball}.png and, over the macro page,
+ * <prefix>-over-{legend,menu,changelog,reset}.png.
  * Development only; never part of the build.
  */
 import { spawn } from "node:child_process";
@@ -148,8 +149,28 @@ try {
       await sleep(600);
       await shot(`tab-${name}`);
     }
-    await evaluate(`[...document.querySelectorAll("button")].find((e) => e.getAttribute("title") === "キーマップ" || e.textContent.includes("キーマップ")).click()`);
-    await sleep(400);
+    // What opens over any screen, seen over the macro page (it is open now
+    // after the loop above): the legend, the rail's … menu, the change log,
+    // the reset confirmation. Each from a fresh page, so none is left open.
+    const tab = (label) =>
+      `[...document.querySelectorAll("button")].find((e) => e.getAttribute("title") === ${JSON.stringify(label)}).click()`;
+    const overlays = [
+      ["legend", `document.querySelector("button[aria-label='記号の凡例']").click()`],
+      ["menu", `document.querySelector("button[title='その他']").click()`],
+      ["changelog", `(async () => { document.querySelector("button[title='その他']").click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === "変更履歴").click(); })()`],
+      ["reset", `(async () => { document.querySelector("button[title='その他']").click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === "リセット…").click(); })()`],
+    ];
+    for (const [name, open] of overlays) {
+      await send("Page.reload", {}, s);
+      await sleep(1800);
+      await evaluate(tab("マクロ"));
+      await sleep(400);
+      await evaluate(open);
+      await sleep(500);
+      await shot(`over-${name}`);
+    }
+    await send("Page.reload", {}, s);
+    await sleep(1800);
   }
 
   // The 小窓: find its button, click it with a real (trusted) mouse event.
