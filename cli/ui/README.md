@@ -25,6 +25,25 @@ cd .. && .venv/bin/zmkrt ui --no-open
 The server holds the keyboard's USB serial port, so no other `zmkrt` command can run
 while it is up.
 
+### Without a keyboard: `pnpm dev:demo`
+
+```bash
+pnpm dev:demo               # Vite in --mode demo: /api/* answered from demo/roba.json
+```
+
+No Python server and no keyboard. `demo/mock.ts` (a Vite plugin, loaded only in
+this mode and never part of the build) serves a fixed roBa: 43 keys on the real
+physical layout, the 13 layers, combos, conditional layers and the encoder.
+`/api/events` replays a short script every 2.5 s (Q, hold SPACE → NUM, …) and
+honours `?types=`. Every mutating route answers `ok: false`: the demo never
+writes anything.
+
+| File | Role |
+|---|---|
+| `demo/roba.json` | the fixture; regenerate with `demo/make_fixture.py` (a `zmkrt snapshot` file run through the server's own labelling + roBa.dtsi) |
+| `demo/mock.ts` | the `/api/*` stand-in. It is not the server: the pytest suite proves the real routes |
+| `demo/shoot.mjs` | screenshots of the demo through the installed Chrome (DevTools protocol, nothing installed): `node demo/shoot.mjs http://127.0.0.1:5173/ <dir> <prefix>` |
+
 ## Build
 
 ```bash
