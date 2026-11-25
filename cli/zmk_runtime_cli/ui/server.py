@@ -5,7 +5,10 @@ import json
 import mimetypes
 import queue
 import re
+import select
+import socket
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -492,9 +495,20 @@ def api_ui_meta_set(session, body):
 
 
 # ---- GET /api/events: the 練習モード stream (Server-Sent Events) -----------
-#: A comment line every this many idle seconds, so a proxy (or a sleeping
-#: laptop) does not decide the connection is dead.
+#: A comment line after this many seconds with nothing written, so a proxy (or
+#: a sleeping laptop) does not decide the connection is dead.
 KEEPALIVE_SECONDS = 15
+
+#: How often a stream checks that the browser is still there. A stream only
+#: notices a closed tab when a write fails, and a `types=layers` stream (the
+#: 小窓) may write nothing for minutes while the keys go on being pressed — so
+#: the socket is also polled for EOF, without writing anything.
+POLL_SECONDS = 1.0
+
+#: What `/api/events?types=` may name. Absent = all of them (練習モード); the
+#: 小窓 asks for `layers` only, so keystrokes never reach a window that is
+#: left open all day.
+EVENT_TYPES = ("key", "layers", "keycode")
 
 UNAVAILABLE_MESSAGE = (
     "このファームには練習モード (zmk__monitor) がありません。焼き直しが必要です"
@@ -505,8 +519,36 @@ def sse_event(name: str, payload: dict) -> bytes:
     return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()
 
 
-def api_events(handler, session) -> None:
+def event_types(query: dict) -> frozenset[str] | None:
+    """`?types=layers,key` -> the set to forward; None = everything.
+
+    An unknown name is a 400, not "ignore it and send everything": a page that
+    asked for less must never be handed more."""
+    raw = query.get("types")
+    if raw is None:
+        return None
+    wanted = frozenset(t.strip() for t in ",".join(raw).split(",") if t.strip())
+    bad = wanted - set(EVENT_TYPES)
+    if bad or not wanted:
+        raise HttpError(400, f"'types' must name some of {list(EVENT_TYPES)}")
+    return wanted
+
+
+def _peer_closed(sock) -> bool:
+    """True once the browser has closed its end. It sends nothing after the
+    request, so a readable socket that peeks empty is an EOF."""
+    try:
+        readable, _, _ = select.select([sock], [], [], 0)
+        return bool(readable) and sock.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
+
+
+def api_events(handler, session, types: frozenset[str] | None = None) -> None:
     """Stream key / layer / keycode events until the browser goes away.
+
+    `types` (see event_types) drops everything else here, on the server: the
+    firmware sends all three kinds whenever the monitor is on.
 
     Deliberately outside ROUTES: this one writes to the socket itself and must
     never hold the session lock while it waits, or every other request would
@@ -540,15 +582,29 @@ def api_events(handler, session) -> None:
         _sse_write(out, sse_event("unavailable", {"error": f"{type(e).__name__}: {e}"}))
         return
 
+    def wanted(name: str) -> bool:
+        return types is None or name in types
+
     try:
-        _sse_write(out, sse_event("layers", layers))
+        if wanted("layers"):
+            _sse_write(out, sse_event("layers", layers))
+        last_write = next_poll = time.monotonic()
         while True:
             try:
-                event = q.get(timeout=KEEPALIVE_SECONDS)
+                event = q.get(timeout=min(POLL_SECONDS, KEEPALIVE_SECONDS))
             except queue.Empty:
+                event = None
+            now = time.monotonic()
+            if event is not None and wanted(event.get("type", "event")):
+                _sse_write(out, sse_event(event.get("type", "event"), event))
+                last_write = now
+            elif now - last_write >= KEEPALIVE_SECONDS:
                 _sse_write(out, b": keep-alive\n\n")
-                continue
-            _sse_write(out, sse_event(event.get("type", "event"), event))
+                last_write = now
+            if now >= next_poll:
+                if _peer_closed(handler.connection):
+                    break
+                next_poll = now + POLL_SECONDS
     except (BrokenPipeError, ConnectionResetError, OSError, ValueError):
         pass  # the tab was closed; nothing to report
     finally:
@@ -589,6 +645,26 @@ ROUTES = {
 }
 
 
+#: The only names this server answers to. The socket is bound to 127.0.0.1,
+#: but a web page can still reach it through DNS rebinding: a name the
+#: attacker controls first resolves to their server, then to 127.0.0.1, and
+#: the browser treats both as one origin. What it cannot change is the Host
+#: header, which still carries the attacker's name — so anything else is a 403.
+ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost"})
+
+
+def host_allowed(header: str | None) -> bool:
+    """`127.0.0.1:8760` / `localhost` (any port) yes; `localhost.evil.com`,
+    `[::1]`, an empty or missing header no. The name is compared whole."""
+    if not header:
+        return False
+    name = header.strip().lower()
+    if name.startswith("["):  # an IPv6 literal: the server never binds one
+        return False
+    name = name.rsplit(":", 1)[0] if ":" in name else name
+    return name in ALLOWED_HOSTS
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "zmkrt-ui/0.1"
 
@@ -620,9 +696,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _dispatch(self, method: str) -> None:
+        if not host_allowed(self.headers.get("Host")):
+            self._json(403, {"error": "Host must be 127.0.0.1 or localhost"})
+            return
         url = urlsplit(self.path)
         if (method, url.path) == ("GET", "/api/events"):
-            api_events(self, self.server.session)
+            try:
+                types = event_types(parse_qs(url.query, keep_blank_values=True))
+            except HttpError as e:
+                self._json(e.status, {"error": e.message})
+                return
+            api_events(self, self.server.session, types)
             return
         route = ROUTES.get((method, url.path))
         if route is None:

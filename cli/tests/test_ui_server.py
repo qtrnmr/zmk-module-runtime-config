@@ -159,3 +159,70 @@ def test_snapshot_reset_and_backup_log(srv, tmp_path):
     assert st == 200 and body["ok"] is True and ("reset",) in sess.n.calls
     st, body = _req(port, "GET", "/api/backup-log?limit=5")
     assert st == 200 and [e["op"] for e in body["entries"]][-1] == "ui_reset"
+
+
+# ---- who may talk to the server --------------------------------------------
+def _get_with_host(port, path, host):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    if host is None:
+        c.putrequest("GET", path, skip_host=True)
+        c.endheaders()
+    else:
+        c.request("GET", path, headers={"Host": host})
+    r = c.getresponse()
+    r.read()
+    return r.status
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:{port}", "localhost:{port}", "localhost:5173",
+                                  "127.0.0.1", "LOCALHOST:{port}"])
+def test_local_hosts_are_served(srv, host):
+    _, port = srv
+    assert _get_with_host(port, "/api/state", host.format(port=port)) == 200
+
+
+@pytest.mark.parametrize("host", ["evil.example:{port}", "localhost.evil.example:{port}",
+                                  "127.0.0.1.nip.io:{port}", "[::1]:{port}", "", None])
+def test_any_other_host_is_refused_before_the_route_runs(srv, host):
+    """DNS rebinding: the page's origin is the attacker's name, and so is Host."""
+    sess, port = srv
+    host = host.format(port=port) if host else host
+    assert _get_with_host(port, "/api/state", host) == 403
+    assert _get_with_host(port, "/", host) == 403
+    st = _req_host(port, "POST", "/api/layer/rename", {"layer_id": 0, "name": "X"}, host)
+    assert st == 403 and sess.k.calls == []
+
+
+def _req_host(port, method, path, body, host):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    headers = {"Content-Type": "application/json"}
+    if host is not None:
+        headers["Host"] = host
+        c.request(method, path, body=json.dumps(body), headers=headers)
+    else:
+        c.putrequest(method, path, skip_host=True)
+        data = json.dumps(body).encode()
+        c.putheader("Content-Type", "application/json")
+        c.putheader("Content-Length", str(len(data)))
+        c.endheaders(data)
+    r = c.getresponse()
+    r.read()
+    return r.status
+
+
+def test_no_cors_headers_so_other_origins_cannot_read(srv):
+    _, port = srv
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/api/state", headers={"Origin": "https://evil.example"})
+    r = c.getresponse()
+    r.read()
+    assert r.status == 200
+    assert not [h for h, _ in r.getheaders() if h.lower().startswith("access-control-")]
+    # and a preflight gets nothing that would let a JSON POST through
+    c.request("OPTIONS", "/api/key", headers={
+        "Origin": "https://evil.example", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type"})
+    r = c.getresponse()
+    r.read()
+    assert r.status >= 400
+    assert not [h for h, _ in r.getheaders() if h.lower().startswith("access-control-")]

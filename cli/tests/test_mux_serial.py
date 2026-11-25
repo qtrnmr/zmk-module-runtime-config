@@ -253,3 +253,64 @@ def test_ensure_monitor_index_is_false_on_firmware_without_the_subsystem():
     session = DeviceSession(_ser=StreamSerial(encode_frame(s.SerializeToString())))
     assert session.ensure_monitor_index() is False
     assert session.serial.monitor_index is None
+
+
+# ---- the monitor reference count (練習モード + 小窓 share one stream) -------
+def test_the_firmware_stream_is_on_while_any_page_listens_and_off_after_the_last():
+    """The real DeviceSession, not a stub: two /api/events streams (practice
+    mode and the 小窓) turn the firmware flag on once and off once."""
+    from zmk_runtime_cli.proto.zmk.monitor import monitor_pb2 as mon
+    from test_ui_native_client import FakeSerial
+
+    def frame_call(payload: bytes) -> bytes:
+        s = studio_pb2.Response()
+        s.request_response.request_id = 1
+        s.request_response.custom.call.payload = payload
+        return encode_frame(s.SerializeToString())
+
+    ok = mon.Response()
+    ok.ok.ok = True
+    layers = mon.Response()
+    layers.layers.mask, layers.layers.highest = 1, 0
+    listing = studio_pb2.Response()
+    listing.request_response.request_id = 1
+    resp = custom_pb2.ListCustomSubsystemResponse()
+    sub = resp.subsystems.add()
+    sub.identifier, sub.index = "zmk__monitor", 0
+    listing.request_response.custom.list_custom_subsystems.CopyFrom(resp)
+
+    ser = FakeSerial([
+        encode_frame(listing.SerializeToString()),   # ensure_monitor_index
+        frame_call(ok.SerializeToString()),          # enable (first page only)
+        frame_call(layers.SerializeToString()),      # get_layers, page 1
+        frame_call(layers.SerializeToString()),      # get_layers, page 2
+        frame_call(ok.SerializeToString()),          # disable (last page only)
+    ])
+    session = DeviceSession(_ser=ser)
+
+    def sent() -> list[str]:
+        out = []
+        for raw in ser.written:
+            req = studio_pb2.Request()
+            req.ParseFromString(decode_frame(raw))
+            if req.custom.WhichOneof("request_type") == "call":
+                m = mon.Request()
+                m.ParseFromString(req.custom.call.payload)
+                out.append(m.WhichOneof("request_type"))
+        return out
+
+    with session:
+        assert session.ensure_monitor_index() is True
+    practice, _ = session.monitor_open()
+    pip, _ = session.monitor_open()
+    assert sent() == ["enable", "get_layers", "get_layers"]
+    assert session.serial.subscribers == 2
+
+    session.monitor_close(practice)          # the 小窓 is still open
+    assert "disable" not in sent()
+    assert session.monitor_clients == 1
+
+    session.monitor_close(pip)               # and now nobody listens
+    assert sent()[-1] == "disable"
+    assert sent().count("disable") == 1
+    assert session.monitor_clients == 0 and session.serial.subscribers == 0

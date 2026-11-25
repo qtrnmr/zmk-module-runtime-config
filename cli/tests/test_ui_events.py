@@ -179,3 +179,120 @@ def test_a_second_client_does_not_enable_twice(srv):
     finally:
         c1.close()
         c2.close()
+
+
+# ---- ?types= : the 小窓 asks for layers only ------------------------------
+def _open(port, path):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", path)
+    return c, c.getresponse()
+
+
+def test_types_layers_drops_keys_and_keycodes(srv):
+    sess = StubSession()
+    port = srv(sess)
+    c, resp = _open(port, "/api/events?types=layers")
+    try:
+        assert _read_event(resp) == ("layers", sess.layers)
+        sess.q.put({"type": "key", "position": 12, "pressed": True, "source": 255})
+        sess.q.put({"type": "keycode", "usage_page": 7, "keycode": 4,
+                    "pressed": True, "modifiers": 0})
+        sess.q.put({"type": "layers", "mask": 17, "highest": 4, "ids": [0, 4]})
+        # the key and the keycode went first; what arrives next must be the layers
+        name, data = _read_event(resp)
+        assert (name, data["mask"]) == ("layers", 17)
+    finally:
+        c.close()
+
+
+def test_without_types_the_same_events_all_arrive(srv):
+    """The pair of the test above: same input, no filter, the key comes first."""
+    sess = StubSession()
+    port = srv(sess)
+    c, resp = _open(port, "/api/events")
+    try:
+        _read_event(resp)
+        sess.q.put({"type": "key", "position": 12, "pressed": True, "source": 255})
+        sess.q.put({"type": "layers", "mask": 17, "highest": 4, "ids": [0, 4]})
+        assert _read_event(resp)[0] == "key"
+    finally:
+        c.close()
+
+
+def test_types_key_alone_gets_no_initial_layer_state(srv):
+    sess = StubSession()
+    port = srv(sess)
+    c, resp = _open(port, "/api/events?types=key")
+    try:
+        sess.q.put({"type": "key", "position": 3, "pressed": True, "source": 255})
+        assert _read_event(resp)[0] == "key"
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("query", ["types=layers,mouse", "types=", "types=,"])
+def test_an_unknown_or_empty_type_is_a_400_and_enables_nothing(srv, query):
+    sess = StubSession()
+    port = srv(sess)
+    c, resp = _open(port, f"/api/events?{query}")
+    try:
+        assert resp.status == 400
+        assert "types" in json.loads(resp.read())["error"]
+        assert sess.enabled == 0 and sess.clients == 0
+    finally:
+        c.close()
+
+
+def test_a_layers_only_stream_notices_the_closed_window_while_keys_flow(srv):
+    """Every key is dropped, so no write ever fails: the socket poll is what
+    lets the firmware stream be switched off again."""
+    sess = StubSession()
+    port = srv(sess)
+    c, resp = _open(port, "/api/events?types=layers")
+    _read_event(resp)
+    resp.close()
+    c.close()
+    end = time.monotonic() + 5
+    while time.monotonic() < end and not sess.closed.is_set():
+        sess.q.put({"type": "key", "position": 1, "pressed": True, "source": 255})
+        time.sleep(0.02)
+    assert sess.closed.is_set()
+    assert sess.disabled == 1
+
+
+def test_an_idle_stream_notices_the_closed_window_before_any_keep_alive(srv):
+    sess = StubSession()
+    port = srv(sess)
+    c, resp = _open(port, "/api/events?types=layers")
+    _read_event(resp)
+    resp.close()
+    c.close()
+    # KEEPALIVE_SECONDS is 15: anything sooner than that is the poll
+    assert sess.closed.wait(SV.POLL_SECONDS * 3 + 1)
+    assert sess.disabled == 1
+
+
+def test_no_cors_header_on_the_stream(srv):
+    sess = StubSession()
+    port = srv(sess)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/api/events", headers={"Origin": "https://evil.example"})
+    resp = c.getresponse()
+    try:
+        assert resp.status == 200
+        assert not [h for h, _ in resp.getheaders() if h.lower().startswith("access-control-")]
+    finally:
+        c.close()
+
+
+def test_a_foreign_host_never_starts_the_stream(srv):
+    sess = StubSession()
+    port = srv(sess)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/api/events", headers={"Host": f"rebind.evil.example:{port}"})
+    resp = c.getresponse()
+    try:
+        assert resp.status == 403
+        assert sess.enabled == 0 and sess.clients == 0
+    finally:
+        c.close()
