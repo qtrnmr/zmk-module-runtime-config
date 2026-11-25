@@ -41,7 +41,7 @@ export function Panel({
 /** A bordered block; the one container these pages are built out of. */
 export function Card({ title, children }: { title?: ReactNode; children: ReactNode }) {
   return (
-    <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+    <div className="space-y-3 rounded-2xl border border-zinc-700/70 bg-zinc-900 shadow-sm p-4">
       {title && <h3 className="text-xs font-medium text-zinc-400">{title}</h3>}
       {children}
     </div>

@@ -89,19 +89,18 @@ pnpm test                   # vitest: geometry (layout maths), prettyKeycode and
 | `src/components/MiniBoard.tsx` | the board with legends only, sized by its viewBox |
 | `src/panels/*.tsx` | one panel per feature tab (macro, hold-tap, condlayer, combo, encoder, trackball); `ui.tsx` holds the shared shell and form primitives |
 
-## The studio theme (keymap screen only, for now)
+## The studio theme
 
-The keymap screen and the 小窓 use a light theme after conductor studio
-(warm-grey page, white cards, white caps on grey plates, layer keys in orange,
-hold actions as a purple badge). Fonts: Inter and JetBrains Mono (OFL), bundled
+The whole UI and the 小窓 use a light theme after conductor studio (warm-grey
+page, white cards, white caps on grey plates, layer keys in orange, hold
+actions as a purple badge). Fonts: Inter and JetBrains Mono (OFL), bundled
 from `@fontsource` — latin only, nothing fetched at run time.
 
-It is scoped: App sets `data-theme="studio"` on `<html>` only while the keymap
-tab is open (KeymapPip sets it on its own root). Inside the scope `index.css`
-turns Tailwind's zinc scale over (`bg-zinc-950` is the page, `bg-zinc-900` a
-card, `text-zinc-100` the ink) and darkens the light accents, so components
-follow without class changes. The other screens (マクロ, 条件レイヤー,
-トラックボール) keep the dark look until they are redone; their screenshots are
-byte-identical before and after the change. What the scope does not reach:
-hex colours written into a component (the board's pressed / combo highlight).
-
+`index.html` puts `data-theme="studio"` on `<html>` (KeymapPip on its own
+root: the 小窓 is a document of its own). Inside it `index.css` turns
+Tailwind's zinc scale over (`bg-zinc-950` is the page, `bg-zinc-900` a card,
+`text-zinc-100` the ink) and darkens the light accents, so components follow
+without class changes. Every colour that is not a Tailwind class is a token
+in the same block — the caps and plates (`--cap`, `--plate` …), what lights a
+cap (`--pressed`, `--lit`, `--combo-line`), floating panels (`.pop` =
+`--shadow-pop`) and the dialog veil (`.veil`): a component writes no hex.

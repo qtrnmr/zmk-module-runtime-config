@@ -27,8 +27,8 @@ export default function ConfirmDialog({
   if (!open) return null;
   const ready = requireTyped === undefined || typed === requireTyped;
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-md space-y-3 rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center veil p-4">
+      <div className="pop w-full max-w-md space-y-3 rounded-2xl border border-zinc-700 bg-zinc-900 p-5">
         <h3 className="text-sm font-semibold">{title}</h3>
         {body && <p className="whitespace-pre-line text-xs text-zinc-400">{body}</p>}
         {requireTyped !== undefined && (

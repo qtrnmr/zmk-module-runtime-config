@@ -4,8 +4,8 @@ import type { KeyBox } from "../geometry";
 import type { ComboEntry, Selection } from "../types";
 import type { TipHandlers } from "./Tooltip";
 
-const REST = "#a1a1aa"; // zinc-400
-const ACTIVE = "#38bdf8"; // sky-400
+const REST = "var(--combo-line)";
+const ACTIVE = "var(--lit)";
 
 /** Distance (px) from a cap's centre to its edge along direction (ux, uy). */
 function edgeDistance(b: KeyBox, ux: number, uy: number): number {

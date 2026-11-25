@@ -380,10 +380,10 @@ export default function Keyboard({
     return new Set(combos.find((c) => c.index === idx)?.key_positions ?? []);
   }, [combos, hoverCombo, selCombo]);
   /** Caps of the hovered/selected combo take the same accent as its bridges. */
-  const litColor = "#38bdf8";
-  /** emerald-500 / emerald-400: a pressed cap, lit by the firmware. */
-  const downColor = "#10b981";
-  const downStroke = "#34d399";
+  const litColor = "var(--lit)";
+  /** A pressed cap, lit by the firmware (練習モード). */
+  const downColor = "var(--pressed)";
+  const downStroke = "var(--pressed-line)";
 
   if (!boxes.length) return <div className="p-8 text-zinc-500">レイアウト情報がありません。</div>;
 
@@ -408,8 +408,7 @@ export default function Keyboard({
               dx="0"
               dy="1.5"
               stdDeviation="1.2"
-              floodColor="#000"
-              style={{ floodOpacity: "var(--cap-shadow)" }}
+              style={{ floodColor: "var(--cap-shadow-color)", floodOpacity: "var(--cap-shadow)" }}
             />
           </filter>
         </defs>

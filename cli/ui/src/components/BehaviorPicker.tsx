@@ -131,7 +131,7 @@ export default function BehaviorPicker({
 
       {open && (
         <div
-          className="absolute top-full right-0 left-0 z-30 mt-1 rounded border border-zinc-700 bg-zinc-900 shadow-xl shadow-black/60"
+          className="absolute top-full right-0 left-0 z-30 mt-1 rounded border border-zinc-700 bg-zinc-900 pop"
           onKeyDown={onKeyDown}
         >
           <input

@@ -245,7 +245,7 @@ export default function KeycodePicker({
             <ul
               ref={listRef}
               onMouseDown={(e) => e.preventDefault()}
-              className="absolute top-full right-0 left-0 z-20 mt-1 max-h-64 overflow-y-auto rounded border border-zinc-700 bg-zinc-900 shadow-xl shadow-black/60"
+              className="absolute top-full right-0 left-0 z-20 mt-1 max-h-64 overflow-y-auto rounded border border-zinc-700 bg-zinc-900 pop"
             >
               {hits.map((n, i) => (
                 <li

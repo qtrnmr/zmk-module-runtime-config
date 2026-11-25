@@ -187,7 +187,7 @@ export default function FullKeyboardPicker({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center veil p-4"
       onMouseDown={(e) => {
         if (!ref.current?.contains(e.target as Node)) onClose();
       }}
@@ -195,7 +195,7 @@ export default function FullKeyboardPicker({
       <div
         ref={ref}
         style={{ width: 820, maxWidth: "96vw", maxHeight: "92vh" }}
-        className="overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-4 shadow-2xl shadow-black/70"
+        className="overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-4 pop"
       >
         <div className="mb-3 flex items-center gap-2">
           <span className="text-sm font-semibold text-zinc-100">キーボードから選ぶ</span>

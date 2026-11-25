@@ -125,7 +125,7 @@ export default function Legend({ onClose }: { onClose(): void }) {
     <div
       ref={ref}
       style={{ width: 360, maxHeight: "70vh" }}
-      className="absolute top-full right-3 z-40 mt-1 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-xs shadow-2xl shadow-black/70"
+      className="absolute top-full right-3 z-40 mt-1 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-xs pop"
     >
       <div className="mb-2 flex items-center">
         <span className="text-sm font-semibold text-zinc-100">記号の凡例</span>

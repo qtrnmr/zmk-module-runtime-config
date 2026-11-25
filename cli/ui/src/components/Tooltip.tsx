@@ -40,7 +40,7 @@ function Bubble({ x, y, content }: Tip) {
     <div
       ref={ref}
       style={{ left: at.left, top: at.top }}
-      className="pointer-events-none fixed z-50 max-w-xs space-y-0.5 rounded-md border border-zinc-700 bg-zinc-900/95 px-2.5 py-1.5 text-xs leading-snug text-zinc-200 shadow-xl shadow-black/60"
+      className="pointer-events-none fixed z-50 max-w-xs space-y-0.5 rounded-md border border-zinc-700 bg-zinc-900/95 px-2.5 py-1.5 text-xs leading-snug text-zinc-200 pop"
     >
       {content}
     </div>,

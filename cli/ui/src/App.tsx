@@ -82,16 +82,6 @@ export default function App() {
     localStorage.setItem(ENTRY_HIDDEN_KEY, entryHidden ? "1" : "0");
   }, [entryHidden]);
 
-  // The studio look (light, after conductor studio) covers the keymap screen
-  // only for now: the other screens keep the dark one until they are redone.
-  // On <html>, not on this tree, so the tooltip, the menus and the key picker
-  // (portals into <body>) come along. See index.css for how the scope works.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (tab === "keymap") root.dataset.theme = "studio";
-    else delete root.dataset.theme;
-  }, [tab]);
-
   /** Layers present at first load, so layers that disappear can be offered for restore. */
   const initialLayers = useRef<Layer[] | null>(null);
 

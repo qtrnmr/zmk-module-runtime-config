@@ -87,14 +87,14 @@ export default function MacroPanel({ state, features, disabled, run }: PanelProp
       note={`スロット数 (${slots.length}) と 1 スロットあたりの最大ステップ数 (${maxSteps}) は firmware のビルド時設定です。`}
     >
       <div className="grid min-w-0 gap-4 lg:grid-cols-[260px_1fr]">
-        <ul className="min-w-0 space-y-1 rounded-xl border border-zinc-800 bg-zinc-900/40 p-2">
+        <ul className="min-w-0 space-y-1 rounded-2xl border border-zinc-700/70 bg-zinc-900 shadow-sm p-2">
           {slots.map((s) => (
             <li key={s.slot}>
               <button
                 onClick={() => setSlot(s.slot)}
                 className={
                   "block w-full min-w-0 rounded px-2 py-1.5 text-left text-xs " +
-                  (s.slot === slot ? "bg-sky-600/20 text-sky-200" : "hover:bg-zinc-800")
+                  (s.slot === slot ? "bg-zinc-800 font-medium text-zinc-100" : "hover:bg-zinc-800/60")
                 }
               >
                 <span className="font-mono text-zinc-400">slot {s.slot}</span>
@@ -116,7 +116,7 @@ export default function MacroPanel({ state, features, disabled, run }: PanelProp
           </div>
 
           {dslOpen && (
-            <div className="space-y-2 rounded border border-zinc-800 bg-zinc-900/50 p-2">
+            <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950 p-2">
               <textarea
                 value={dsl}
                 onChange={(e) => setDsl(e.target.value)}

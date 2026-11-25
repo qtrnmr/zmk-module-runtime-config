@@ -21,29 +21,10 @@
 }
 
 /* ---- the board's own tokens ------------------------------------------------
-   Key caps, the plates under each half, the hold badge and the layer-key
-   accent. One set for the main board and the 小窓, so the two cannot drift.
-   :root keeps the dark look; the studio theme below redefines them. */
-:root {
-  --cap: var(--color-zinc-800);
-  --cap-hover: var(--color-zinc-700);
-  --cap-line: var(--color-zinc-700);
-  --cap-ink: var(--color-zinc-100);
-  --cap-dim: color-mix(in oklab, var(--color-zinc-900) 60%, transparent);
-  --cap-dim-line: var(--color-zinc-700);
-  --cap-ink-dim: var(--color-zinc-500);
-  --cap-shadow: 0.55;
-  --plate: transparent;
-  --plate-line: transparent;
-  --accent: var(--color-orange-500);
-  --accent-hover: var(--color-orange-400);
-  --accent-line: var(--color-orange-600);
-  --accent-ink: #fff;
-  --badge: var(--color-violet-600);
-  --badge-ink: #fff;
-  --select: var(--color-sky-400);
-}
-
+   Key caps, the plates under each half, the hold badge, the layer-key accent,
+   and what lights a cap up (pressed in 練習モード, part of a combo). One set
+   for the main board and the 小窓, so the two cannot drift; the values live
+   in the studio block below. */
 .cap {
   fill: var(--cap);
   stroke: var(--cap-line);
@@ -89,22 +70,28 @@
   stroke: var(--plate-line);
 }
 
-/* ---- studio: the keymap screen and the 小窓 (after conductor studio) ------
+/* A floating panel (popover, dialog, tooltip) and the veil behind a dialog. */
+.pop {
+  box-shadow: var(--shadow-pop);
+}
+.veil {
+  background: var(--veil);
+}
+
+/* ---- studio: the whole UI and the 小窓 (after conductor studio) ----------
    A light, warm-grey page with white cards. Scoped to [data-theme="studio"],
-   which App puts on <html> only while the keymap tab is open (and KeymapPip
-   on its own root), so the other screens keep the dark look until they are
-   redone one by one.
+   which index.html puts on <html> (and KeymapPip on its own root, since the
+   小窓 is a document of its own).
 
    How: Tailwind v4 colour utilities read CSS variables (bg-zinc-900 is
    `background-color: var(--color-zinc-900)`), so the zinc scale is turned
    over here — 950 is the page, 900 a card, 800 a subtle fill, 100 the ink —
-   and every component under the scope follows without a class changing.
-   The light accents (sky-200, emerald-300 …), written as text on a dark
-   ground, are darkened the same way so they stay readable on white, and the
-   few dark tints used as grounds (emerald-950/30, red-900/30 …) lightened.
-   What this does NOT reach: hex colours written into a component (the board's
-   pressed / combo highlight colours), and any screen other than the keymap
-   one. */
+   and every component follows without a class changing. The light accents
+   (sky-200, emerald-300 …), written as text on a dark ground, are darkened
+   the same way so they stay readable on white, and the few dark tints used
+   as grounds (emerald-950/30, red-900/30 …) lightened.
+   Colours that are not a Tailwind class are tokens below (--cap, --lit,
+   --shadow-pop …); a component writes no hex of its own. */
 [data-theme="studio"] {
   color-scheme: light;
   --color-zinc-50: #141413;
@@ -161,6 +148,7 @@
   --cap-dim-line: #dfe0db;
   --cap-ink-dim: #a6a6a0;
   --cap-shadow: 0.16;
+  --cap-shadow-color: #000000;
   --plate: #d2d3cf;
   --plate-line: #c4c5c1;
   --accent: #f0661c;
@@ -170,6 +158,16 @@
   --badge: #7a52ee;
   --badge-ink: #ffffff;
   --select: #f0661c;
+  /* lit caps: pressed (練習モード), part of the hovered / selected combo */
+  --pressed: #10b981;
+  --pressed-line: #34d399;
+  --lit: #38bdf8;
+  --combo-line: #a1a1aa;
+  /* the dot next to a layer that is active right now */
+  --live: #34d399;
+  /* floating panels and the veil behind a dialog: soft, for a light page */
+  --shadow-pop: 0 12px 32px -10px rgb(28 28 26 / 0.22), 0 2px 6px rgb(28 28 26 / 0.08);
+  --veil: rgb(28 28 26 / 0.28);
 }
 
 /* The one black pill per bar (conductor's "Export"): 練習モード in the top bar. */

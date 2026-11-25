@@ -64,7 +64,7 @@ export default function ChangeLog({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 max-h-[45vh] overflow-y-auto border-t border-zinc-700 bg-zinc-900/97">
+    <div className="fixed inset-x-0 bottom-0 z-30 max-h-[45vh] overflow-y-auto pop border-t border-zinc-700 bg-zinc-900">
       <div className="sticky top-0 flex items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-4 py-2">
         <h3 className="text-sm font-semibold">変更履歴</h3>
         <span className="text-xs text-zinc-500">.zmkrt-backup.jsonl (新しい順)</span>

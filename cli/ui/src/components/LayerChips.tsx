@@ -57,7 +57,7 @@ function MenuSheet({ menu, onClose, children }: {
       <div className="fixed inset-0 z-40" onClick={onClose} onContextMenu={onClose} />
       <div
         style={{ left: menu.x, top: menu.y }}
-        className="fixed z-50 w-44 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 py-1 text-sm shadow-xl shadow-black/60"
+        className="fixed z-50 w-44 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 py-1 text-sm pop"
       >
         {children}
       </div>
@@ -315,7 +315,7 @@ export default function LayerChips({
             {activeIds?.has(l.id) && (
               <span
                 title="このレイヤーはいま有効です"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_4px_#34d399]"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-(--live) shadow-[0_0_4px_var(--live)]"
               />
             )}
             {!collapsed && <span className="truncate">{layerLabel(l)}</span>}
@@ -623,7 +623,7 @@ export default function LayerChips({
                   className={
                     "h-5 w-5 rounded-full " +
                     GROUP_COLORS[c].bar +
-                    (menu.group.color === c ? " ring-2 ring-white/70" : "")
+                    (menu.group.color === c ? " ring-2 ring-zinc-100/70" : "")
                   }
                 />
               ))}
