@@ -96,10 +96,13 @@ describe("isLayerKey", () => {
     [20, { id: 20, display_name: "Momentary Layer", metadata: [{ param1: [layer], param2: [] }] }],
     [26, { id: 26, display_name: "Layer-Tap", metadata: [{ param1: [layer], param2: [hid] }] }],
     [30, { id: 30, display_name: "Mod-Tap", metadata: [{ param1: [hid], param2: [hid] }] }],
+    // a hold-tap the other way round: a key held, a layer on tap
+    [41, { id: 41, display_name: "KEY_TAP_TO", metadata: [{ param1: [hid], param2: [layer] }] }],
   ]);
   it("is a behaviour that takes a layer, whichever parameter it is", () => {
     expect(isLayerKey({ behavior_id: 20 }, byId)).toBe(true);
     expect(isLayerKey({ behavior_id: 26 }, byId)).toBe(true);
+    expect(isLayerKey({ behavior_id: 41 }, byId)).toBe(true);
   });
   it("is not a key that types, a mod-tap, or a behaviour nobody described", () => {
     expect(isLayerKey({ behavior_id: 8 }, byId)).toBe(false);
