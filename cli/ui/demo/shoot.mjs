@@ -7,9 +7,11 @@
  *   pnpm dev:demo --host 127.0.0.1 --port 5174 &
  *   node demo/shoot.mjs http://127.0.0.1:5174/ <out-dir> <prefix>
  *
- * Writes <prefix>-keymap-DEFAULT.png, <prefix>-keymap-NUM.png and
+ * Writes <prefix>-keymap-DEFAULT.png, <prefix>-keymap-NUM.png,
  * <prefix>-pip.png (the 小窓, opened for real by clicking its button —
- * a trusted CDP click counts as the user activation the API asks for).
+ * a trusted CDP click counts as the user activation the API asks for) and
+ * <prefix>-pip-follow.png (the same window after the demo stream has moved
+ * to another layer; the script fails if it does not follow).
  * Development only; never part of the build.
  */
 import { spawn } from "node:child_process";
@@ -73,6 +75,13 @@ const send = (method, params = {}, sessionId) =>
   });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Every target that exists before the 小窓 is asked for, so the window is
+ *  the one page target that was not here yet. */
+const known = new Set();
+listeners.push((m) => {
+  if (m.method === "Target.targetCreated") known.add(m.params.targetInfo.targetId);
+});
+await send("Target.setDiscoverTargets", { discover: true });
 const { targetId } = await send("Target.createTarget", { url: "about:blank" });
 const { sessionId: s } = await send("Target.attachToTarget", { targetId, flatten: true });
 await send("Page.enable", {}, s);
@@ -126,14 +135,17 @@ try {
   if (!box) {
     console.log("(no 小窓 button on this page — skipped)");
   } else {
+    const before = new Set(known);
     const opened = new Promise((resolve) =>
       listeners.push((m) => {
-        if (m.method === "Target.targetCreated" && m.params.targetInfo.targetId !== targetId) {
-          resolve(m.params.targetInfo);
+        const t = m.params?.targetInfo;
+        if (process.env.DEBUG && m.method?.startsWith("Target.")) console.log(m.method, t?.type, t?.url);
+        // The window is a page target of its own; workers come and go too.
+        if (m.method === "Target.targetCreated" && !before.has(t.targetId) && t.type === "page") {
+          resolve(t);
         }
       }),
     );
-    await send("Target.setDiscoverTargets", { discover: true });
     for (const type of ["mousePressed", "mouseReleased"]) {
       await send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 }, s);
     }
@@ -141,8 +153,22 @@ try {
     if (!info) throw new Error("the 小窓 did not open");
     const { sessionId: p } = await send("Target.attachToTarget", { targetId: info.targetId, flatten: true });
     await send("Runtime.enable", {}, p);
+    // Headless gives the window no real size; pin the one the app asks for.
+    await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 250, deviceScaleFactor: 2, mobile: false }, p);
     await sleep(1500); // styles copied + the first layers event
     await shot("pip", p);
+    // The demo stream moves to another layer every few seconds: the window
+    // has to follow it without anyone touching the page.
+    const first = await evaluate(`document.querySelector("header")?.textContent ?? ""`, p);
+    let now = first;
+    for (let i = 0; i < 40 && now === first; i++) {
+      await sleep(250);
+      now = await evaluate(`document.querySelector("header")?.textContent ?? ""`, p);
+    }
+    if (now === first) throw new Error("the 小窓 did not follow a layer change");
+    await sleep(200);
+    await shot("pip-follow", p);
+    console.log(`小窓: "${first}" -> "${now}"`);
   }
 } finally {
   ws.close();

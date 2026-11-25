@@ -40,6 +40,10 @@ export const getState = () => call<State>("GET", "/api/state");
 
 // ---- 練習モード -----------------------------------------------------------
 
+export function eventsUrl(types?: PracticeEvent["type"][]): string {
+  return types?.length ? `/api/events?types=${types.join(",")}` : "/api/events";
+}
+
 /**
  * Subscribe to the firmware's live key / layer / keycode stream.
  *
@@ -52,8 +56,10 @@ export const getState = () => call<State>("GET", "/api/state");
 export function openEvents(
   onEvent: (ev: PracticeEvent) => void,
   onUnavailable: (message: string) => void,
+  /** Only these kinds, filtered on the server (`?types=`). Omitted = all. */
+  types?: PracticeEvent["type"][],
 ): () => void {
-  const src = new EventSource("/api/events");
+  const src = new EventSource(eventsUrl(types));
   const parse = (name: PracticeEvent["type"]) => (e: MessageEvent) => {
     try {
       onEvent({ ...(JSON.parse(e.data) as object), type: name } as PracticeEvent);

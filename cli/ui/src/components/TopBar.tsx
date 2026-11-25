@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PIP_UNSUPPORTED, pipSupported } from "../pip";
 import type { State } from "../types";
 import Legend from "./Legend";
 import { useTooltip } from "./Tooltip";
@@ -10,6 +11,8 @@ export default function TopBar({
   loadingFeatures,
   practice,
   onPractice,
+  pipOpen,
+  onPip,
 }: {
   state: State;
   busy: boolean;
@@ -18,10 +21,14 @@ export default function TopBar({
   /** Whether 練習モード is running. */
   practice: boolean;
   onPractice(): void;
+  /** Whether the 小窓 is open. */
+  pipOpen: boolean;
+  onPip(): void;
 }) {
   const locked = state.device.lock_state === "LOCKED";
   const [legend, setLegend] = useState(false);
   const tip = useTooltip();
+  const canPip = pipSupported();
 
   // The device path answers a question nobody was asking; what the dot means
   // is the question. The path is still one hover away.
@@ -76,6 +83,30 @@ export default function TopBar({
       >
         {practice ? "■ 練習モード" : "▶ 練習モード"}
       </button>
+      {/* The reason sits on a wrapper: a disabled button gets no hover in
+          every browser, and the reason is the whole point when it is off. */}
+      <span title={canPip ? undefined : PIP_UNSUPPORTED} className="flex items-center gap-1.5">
+        <button
+          data-pip-button
+          onClick={onPip}
+          disabled={!canPip}
+          title={
+            canPip
+              ? "いまのレイヤーのキーマップを、他のアプリより手前の小窓に出します。層キーを押すとその層に切り替わります"
+              : undefined
+          }
+          aria-pressed={pipOpen}
+          className={
+            "rounded border px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40 " +
+            (pipOpen
+              ? "border-sky-500 bg-sky-500/15 text-sky-300"
+              : "border-zinc-700 text-zinc-300 hover:bg-zinc-800")
+          }
+        >
+          {pipOpen ? "■ 小窓" : "⧉ 小窓"}
+        </button>
+        {!canPip && <span className="text-[11px] text-zinc-500">Chrome / Edge のみ</span>}
+      </span>
       <button
         onMouseDown={(e) => e.stopPropagation()}
         onClick={() => setLegend((o) => !o)}

@@ -117,7 +117,8 @@ function fitHold(text: string): string {
   return "text-[7px]";
 }
 
-function KeyLabel({ label, dim }: { label: Label; dim?: boolean }) {
+/** The legend of one cap, centred on (0, 0). Shared with the 小窓. */
+export function KeyLabel({ label, dim }: { label: Label; dim?: boolean }) {
   const cls = dim ? "fill-zinc-500" : "fill-zinc-100";
   if ("text" in label) {
     const t = pretty(label.text);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { layerActivators, type Activator } from "./activators";
 import {
   getFeatures,
@@ -24,6 +25,7 @@ import ChangeLog from "./components/ChangeLog";
 import ComboList from "./components/ComboList";
 import ConfirmDialog from "./components/ConfirmDialog";
 import Inspector from "./components/Inspector";
+import KeymapPip, { usePipWindow } from "./components/KeymapPip";
 import Keyboard from "./components/Keyboard";
 import LayerChips, { type RemovedLayer } from "./components/LayerChips";
 import LayerEntry from "./components/LayerEntry";
@@ -70,6 +72,8 @@ export default function App() {
   /** Closes the EventSource. Kept in a ref so the toggle and the unmount
    *  cleanup can both reach the *current* stream. */
   const stopEvents = useRef<(() => void) | null>(null);
+  /** 小窓: the keymap in an always-on-top window (Document Picture-in-Picture). */
+  const pip = usePipWindow();
 
   useEffect(() => {
     localStorage.setItem(SHOW_COMBOS_KEY, showCombos ? "1" : "0");
@@ -294,6 +298,10 @@ export default function App() {
           loadingFeatures={loadingFeatures}
           practice={practice !== null}
           onPractice={() => (practice ? stopPractice() : startPractice())}
+          pipOpen={pip.win !== null}
+          onPip={() =>
+            pip.win ? pip.close() : void pip.open().catch((e) => setToast(String(e)))
+          }
         />
         {/* One grid row, however many banners: the row count is fixed. */}
         <div className="min-w-0 overflow-hidden">
@@ -470,6 +478,7 @@ export default function App() {
         }}
       />
       <ChangeLog open={logOpen} version={version} onClose={() => setLogOpen(false)} />
+      {pip.win && createPortal(<KeymapPip state={state} />, pip.win.document.body)}
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
   );

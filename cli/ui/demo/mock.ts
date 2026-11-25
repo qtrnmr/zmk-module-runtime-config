@@ -61,95 +61,101 @@ const json = (res: Res, body: unknown, status = 200) => {
   res.end(JSON.stringify(body));
 };
 
+type Use = { use(fn: (req: unknown, res: unknown, next: () => void) => void): unknown };
+
 export function demoApi(): Plugin {
   let meta = fixture.ui_meta;
+  const install = (middlewares: Use) =>
+    middlewares.use((rawReq, rawRes, next) => {
+      const req = rawReq as unknown as Req;
+      const res = rawRes as unknown as Res;
+      const url = req.url ?? "";
+      if (!url.startsWith("/api/")) return next();
+      const path = url.split("?")[0];
+
+      if (req.method === "GET" && path === "/api/events") {
+        const types = wanted(url);
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        });
+        const send = (ev: Ev) => {
+          if (types && !types.has(ev.type)) return;
+          res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+        };
+        let step = 0;
+        /** A layer key held down since the last step, let go at the next. */
+        let held: number | null = null;
+        send(layersEvent([0]));
+        console.log(`[demo] monitor stream open (types=${types ? [...types].join(",") : "all"})`);
+        const timer = setInterval(() => {
+          const s = SCRIPT[step++ % SCRIPT.length];
+          if (held !== null) send({ type: "key", position: held, pressed: false, source: 255 });
+          held = null;
+          if (s.pos !== undefined) {
+            send({ type: "key", position: s.pos, pressed: true, source: 255 });
+            if (s.keycode !== undefined) {
+              send({ type: "keycode", usage_page: 7, keycode: s.keycode, pressed: true, modifiers: 0 });
+              send({ type: "keycode", usage_page: 7, keycode: s.keycode, pressed: false, modifiers: 0 });
+              send({ type: "key", position: s.pos, pressed: false, source: 255 });
+            } else {
+              held = s.pos;
+            }
+          }
+          send(layersEvent(s.ids));
+        }, STEP_MS);
+        req.on("close", () => {
+          clearInterval(timer);
+          console.log("[demo] monitor stream closed");
+        });
+        return;
+      }
+
+      if (req.method === "GET") {
+        switch (path) {
+          case "/api/state":
+            return json(res, fixture.state);
+          case "/api/features": {
+            const only = new URL(url, "http://x").searchParams.get("only");
+            if (!only) return json(res, fixture.features);
+            const f = fixture.features as Record<string, unknown>;
+            return json(res, Object.fromEntries(only.split(",").map((k) => [k, f[k]])));
+          }
+          case "/api/ui-meta":
+            return json(res, meta);
+          case "/api/backup-log":
+            return json(res, { entries: [] });
+        }
+        return json(res, { error: `no route GET ${path}` }, 404);
+      }
+
+      if (req.method === "POST" && path === "/api/ui-meta") {
+        // Groups are UI-only (a local file on the real server), so the demo
+        // keeps them in memory for the life of the dev server.
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+          const groups = (JSON.parse(body || "{}").groups ?? []) as { name: string }[];
+          meta = {
+            version: 1,
+            groups: groups.map((g) => ({ ...g, id: g.name.toLowerCase() })) as typeof meta.groups,
+          };
+          json(res, meta);
+        });
+        return;
+      }
+      if (req.method === "POST" && path === "/api/snapshot") {
+        return json(res, { path: "(demo)", bytes: 0 });
+      }
+      return json(res, { ok: false, error: "デモではキーボードに書き込みません" });
+    });
   return {
     name: "zmkrt-demo-api",
-    configureServer(server) {
-      server.middlewares.use((rawReq, rawRes, next) => {
-        const req = rawReq as unknown as Req;
-        const res = rawRes as unknown as Res;
-        const url = req.url ?? "";
-        if (!url.startsWith("/api/")) return next();
-        const path = url.split("?")[0];
-
-        if (req.method === "GET" && path === "/api/events") {
-          const types = wanted(url);
-          res.writeHead(200, {
-            "Content-Type": "text/event-stream; charset=utf-8",
-            "Cache-Control": "no-cache",
-            Connection: "keep-alive",
-          });
-          const send = (ev: Ev) => {
-            if (types && !types.has(ev.type)) return;
-            res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
-          };
-          let step = 0;
-          /** A layer key held down since the last step, let go at the next. */
-          let held: number | null = null;
-          send(layersEvent([0]));
-          console.log(`[demo] monitor stream open (types=${types ? [...types].join(",") : "all"})`);
-          const timer = setInterval(() => {
-            const s = SCRIPT[step++ % SCRIPT.length];
-            if (held !== null) send({ type: "key", position: held, pressed: false, source: 255 });
-            held = null;
-            if (s.pos !== undefined) {
-              send({ type: "key", position: s.pos, pressed: true, source: 255 });
-              if (s.keycode !== undefined) {
-                send({ type: "keycode", usage_page: 7, keycode: s.keycode, pressed: true, modifiers: 0 });
-                send({ type: "keycode", usage_page: 7, keycode: s.keycode, pressed: false, modifiers: 0 });
-                send({ type: "key", position: s.pos, pressed: false, source: 255 });
-              } else {
-                held = s.pos;
-              }
-            }
-            send(layersEvent(s.ids));
-          }, STEP_MS);
-          req.on("close", () => {
-            clearInterval(timer);
-            console.log("[demo] monitor stream closed");
-          });
-          return;
-        }
-
-        if (req.method === "GET") {
-          switch (path) {
-            case "/api/state":
-              return json(res, fixture.state);
-            case "/api/features": {
-              const only = new URL(url, "http://x").searchParams.get("only");
-              if (!only) return json(res, fixture.features);
-              const f = fixture.features as Record<string, unknown>;
-              return json(res, Object.fromEntries(only.split(",").map((k) => [k, f[k]])));
-            }
-            case "/api/ui-meta":
-              return json(res, meta);
-            case "/api/backup-log":
-              return json(res, { entries: [] });
-          }
-          return json(res, { error: `no route GET ${path}` }, 404);
-        }
-
-        if (req.method === "POST" && path === "/api/ui-meta") {
-          // Groups are UI-only (a local file on the real server), so the demo
-          // keeps them in memory for the life of the dev server.
-          let body = "";
-          req.on("data", (c) => (body += c));
-          req.on("end", () => {
-            const groups = (JSON.parse(body || "{}").groups ?? []) as { name: string }[];
-            meta = {
-              version: 1,
-              groups: groups.map((g) => ({ ...g, id: g.name.toLowerCase() })) as typeof meta.groups,
-            };
-            json(res, meta);
-          });
-          return;
-        }
-        if (req.method === "POST" && path === "/api/snapshot") {
-          return json(res, { path: "(demo)", bytes: 0 });
-        }
-        return json(res, { ok: false, error: "デモではキーボードに書き込みません" });
-      });
-    },
+    // `pnpm dev:demo` (the source, Vite's inline styles) and
+    // `pnpm exec vite preview --mode demo` (the built bundle in static/, its
+    // CSS as a <link>) — the 小窓 copies those two differently.
+    configureServer: (server) => void install(server.middlewares as Use),
+    configurePreviewServer: (server) => void install(server.middlewares as Use),
   };
 }
