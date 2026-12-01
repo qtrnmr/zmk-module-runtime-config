@@ -172,7 +172,11 @@ def test_the_same_signal_again_during_clean_up_does_not_cut_it_short(run, sig):
 
     def again(log):
         if "serving" in log and log[-1] == "disable":
-            signal.raise_signal(signum)
+            if signal.getsignal(signum) == signal.SIG_DFL:
+                # Delivering it would end the test run, not fail the test.
+                log.append(f"{sig} would end the process here")
+            else:
+                signal.raise_signal(signum)
 
     log = run(deliver(signum), on_request=again)
     assert log[log.index("serving") + 1:] == ["disable", "close"]
