@@ -23,7 +23,8 @@
  *       of the given file with it pasted in); prints the old -> new table and
  *       how close the two hands' keys come. --gap moves the right hand along
  *       x until its keys are that far from the left hand's (files then end in
- *       -gap<units>); without it every column keeps its x
+ *       -gap<units>); without it every column keeps its x. The roBa's
+ *       firmware carries `--gap 12` (without it pos 39 and pos 40 overlap)
  *   node demo/trace-case.mjs overlay <demo-url> <photo> <out-dir>
  *       for each half, the photo with the case zmkrt ui draws (read from the
  *       running demo, so it is the real thing) and the firmware's key cells

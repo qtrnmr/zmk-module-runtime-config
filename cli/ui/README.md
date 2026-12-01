@@ -59,7 +59,9 @@ stagger fitted together (every column keeps its x; rows stay 1u apart; the mean 
 the hands stay put), and the five thumb keys' centres and turns (the orange caps measured off the
 pixels, the dark ones from corners read by eye). It writes the `keys = … ;` block to paste over
 roBa.dtsi's, and a copy of the dtsi with it pasted in — which `make_fixture.py` takes to rebuild
-`demo/roba.json`. Then `fit` again, so the traced case and the ball follow the new layout.
+`demo/roba.json`. Then `fit` again, so the traced case and the ball follow the new layout. The
+roBa's firmware carries the `--gap 12` one: with every column's x kept, the thumb keys pos 39 and
+pos 40 overlap at a corner, so the right hand is moved 16 units along x (they end up 10.8 apart).
 
 `node demo/silhouette-vs-photo.mjs <url> <photo> <out.png> [degrees]` puts the right half's case
 beside a photo of the real board (`docs/screenshots/2026-11-26-conductor-style/silhouette-vs-photo.png`).

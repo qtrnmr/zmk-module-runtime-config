@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import fixture from "../demo/roba.json";
 import { decorFor } from "./decor";
 import { corners, toBoxes, UNIT, type KeyBox } from "./geometry";
-import { contains, silhouettes, type Pt } from "./silhouette";
+import { contains, silhouettes, TRACED, type Pt } from "./silhouette";
 import { ROBA_V1_KEYS } from "./silhouette.fixture";
 
-// The real roBa: its 43 keys as the demo fixture has them (the layout
-// measured off the photo), its trackball and its traced case (decor.ts).
+// The real roBa: its 43 keys as the demo fixture has them (the layout as
+// flashed: measured off the photo, the right hand moved 16 units out so the
+// thumb keys clear each other), its trackball and its traced case (decor.ts).
 const layout = fixture.state.layout;
 const boxes = toBoxes(layout.keys);
 const decor = decorFor(layout)!;
@@ -145,16 +146,23 @@ describe("the roBa's traced case", () => {
     }
   });
 
-  it("meets the other half without overlapping it, but where the layout's own keys do", () => {
-    // pos 39 and pos 40, measured off the photo with each hand's columns
-    // kept where they were, touch corners by a few units: there both cases
-    // hold their key, and nowhere else may they overlap
+  it("keeps the two hands' keys apart (at least 0.08 u)", () => {
+    // the layout as flashed: the right hand moved 16 units along x from
+    // where its columns were, so the thumb keys pos 39 and pos 40 — which
+    // would otherwise touch corners — are about 0.11 u apart
     const lefts = boxes.filter((b) => centreX(b) < real.split!);
     const rights = boxes.filter((b) => centreX(b) >= real.split!);
-    const inBoth = (p: Pt) =>
-      lefts.some((b) => contains(cell(b, 4), p)) && rights.some((b) => contains(cell(b, 4), p));
-    for (const p of l) if (contains(r, p)) expect(inBoth(p), `left ${p}`).toBe(true);
-    for (const p of r) if (contains(l, p)) expect(inBoth(p), `right ${p}`).toBe(true);
+    for (const a of lefts) {
+      for (const b of rights) {
+        for (const c of corners(a)) expect(contains(cell(b, 8 * UNIT), c), `pos ${a.pos} into ${b.pos}`).toBe(false);
+        for (const c of corners(b)) expect(contains(cell(a, 8 * UNIT), c), `pos ${b.pos} into ${a.pos}`).toBe(false);
+      }
+    }
+  });
+
+  it("meets the other half without overlapping it", () => {
+    for (const p of l) expect(contains(r, p), `left ${p}`).toBe(false);
+    for (const p of r) expect(contains(l, p), `right ${p}`).toBe(false);
   });
 
   it("has the thumb keys on the real case (within 0.1 u)", () => {
@@ -210,6 +218,15 @@ describe("a traced case, in general", () => {
   const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] =>
     [u(x0, y0), u(x1, y0), u(x1, y1), u(x0, y1)];
   const u = (x: number, y: number): Pt => [x * UNIT, y * UNIT];
+  /** Points d px out from an unrotated key's sides, every half px, leaving
+   *  out `skip` px at each end: round a corner the 1 px grid the outline is
+   *  drawn on rounds a pixel or so off, which is not what is tested here. */
+  const alongSides = (b: KeyBox, d: number, skip: number): Pt[] => {
+    const pts: Pt[] = [];
+    for (let t = skip; t <= b.w - skip; t += 0.5) pts.push([b.x + t, b.y - d], [b.x + t, b.y + b.h + d]);
+    for (let t = skip; t <= b.h - skip; t += 0.5) pts.push([b.x - d, b.y + t], [b.x + b.w + d, b.y + t]);
+    return pts;
+  };
 
   it("joins in the keys and the trackball the tracing leaves out", () => {
     // one piece: three keys in a row and a ball tucked under the last,
@@ -219,6 +236,27 @@ describe("a traced case, in general", () => {
     const [one] = silhouettes(row, [disc], undefined, [rect(-5, -5, 105, 105)]).outlines;
     for (const b of row) for (const c of corners(b)) expect(contains(one, c), `key ${b.pos}`).toBe(true);
     expect(contains(one, [disc.cx, disc.cy + disc.r - 2])).toBe(true);
+  });
+
+  it("keeps a key on its own half where the layout has it overlap the other half's", () => {
+    // two keys overlapping at a corner by 15 units — a layout measured by
+    // hand can do that — so the gap between them says nothing about the
+    // halves: the tracings do, and each half still holds its key right into
+    // the corner
+    const keys = toBoxes([k(0, 0), k(1, 85, 85)]);
+    const traced = [rect(-5, -5, 103, 103), rect(82, 82, 200, 200)];
+    const { outlines: halves } = silhouettes(keys, [], undefined, traced);
+    expect(halves).toHaveLength(2);
+    for (const c of corners(keys[0])) expect(contains(halves[0], c), `left ${c}`).toBe(true);
+    for (const c of corners(keys[1])) expect(contains(halves[1], c), `right ${c}`).toBe(true);
+    // and the case's pad round it, even over the other key: what lies within
+    // the pad of a half's own key is never given to the other half
+    const d = TRACED.pad - 1;
+    for (const [i, j] of [[0, 1], [1, 0]]) {
+      const over = alongSides(keys[i], d, TRACED.pad + 1).filter((p) => contains(cell(keys[j]), p));
+      expect(over.length, `key ${i}`).toBeGreaterThan(0);
+      for (const p of over) expect(contains(halves[i], p), `key ${i}: ${p}`).toBe(true);
+    }
   });
 
   it("keeps two traced halves apart where the tracings overlap", () => {
