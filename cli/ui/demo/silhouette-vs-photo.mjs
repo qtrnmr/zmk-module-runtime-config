@@ -103,7 +103,7 @@ try {
     <figure><img class="photo" src="data:image/jpeg;base64,${photoData}">
       <figcaption>実物 (roBaish 右手、トラックボールのモジュールは外して右下に置いてある)</figcaption></figure>
     <figure><img class="turned" src="data:image/png;base64,${drawn}">
-      <figcaption>zmkrt ui の筐体 (実物の写真からなぞった輪郭 + ファームの配列のキー)、写真に合わせて ${deg}° 回転</figcaption></figure>
+      <figcaption>zmkrt ui の筐体 (基板の設計データの輪郭 + 縁、ファームの配列のキー)、写真に合わせて ${deg}° 回転</figcaption></figure>
     <figure><img class="drawn" src="data:image/png;base64,${drawn}">
       <figcaption>同じもの、回転なし</figcaption></figure>
   </div>`;

@@ -25,12 +25,8 @@
  * What it does not know: anything the layout does not say. A case that is
  * not shaped by its keys (a wide bezel, a USB bump) is not drawn.
  *
- * Where the real case is known — traced from a photo, in decor.ts — that
- * replaces steps 1-4: the traced outline, joined with every key's plain 1u
- * cell (rotated) and the trackball, so whatever the firmware's layout puts
- * outside the real case still sits on it; then only the outer corners those
- * cells add are rounded, and step 5 as above. Nothing is closed or bridged:
- * that would bring back the generated shape.
+ * Where the board's PCB outline is known (decor.ts), the case is drawn from
+ * that instead (pcbCase.ts) and none of this runs.
  */
 import { bounds, corners, type KeyBox } from "./geometry";
 
@@ -58,11 +54,6 @@ export interface CaseShape {
 }
 
 export const CASE: CaseShape = { margin: 7, close: 12, span: 150, round: 8, cell: 2, seam: 2 };
-
-/** For a traced case, in px: how far the joined key cells and trackball are
- *  grown (so they sit inside, not on, the line), the radius their outer
- *  corners get, and the raster's resolution. */
-export const TRACED = { pad: 3, round: 3, cell: 1 };
 
 /** The halves of a split board — or the whole board, when it is one piece.
  *  Split means: no key crosses the vertical line through the middle, and the
@@ -94,76 +85,17 @@ export function splitHalves(
   };
 }
 
-/** Which traced polygon a point belongs to: the one it is inside, else the
- *  one whose edge is nearest. */
-function nearestOf(polys: Pt[][], p: Pt): number {
-  const inside = polys.findIndex((poly) => contains(poly, p));
-  if (inside >= 0) return inside;
-  let best = 0;
-  let bestD = Infinity;
-  polys.forEach((poly, i) => {
-    for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
-      const [x1, y1] = poly[b];
-      const [x2, y2] = poly[a];
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const t = Math.max(0, Math.min(1, ((p[0] - x1) * dx + (p[1] - y1) * dy) / (dx * dx + dy * dy || 1)));
-      const d = Math.hypot(p[0] - x1 - t * dx, p[1] - y1 - t * dy);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    }
-  });
-  return best;
-}
-
-/** One closed outline per half (see the module comment), plus the split.
- *  `traced`: the real case, one polygon per half in px, when it is known.
- *  Then the halves are the traced polygons — a key belongs to the one its
- *  centre is in (or nearest) — rather than a guess from the gap between the
- *  keys, which the firmware's layout need not leave (two thumb keys can
- *  overlap at a corner). `split` is the x between the first two polygons. */
+/** One closed outline per half (see the module comment), plus the split. */
 export function silhouettes(
   boxes: KeyBox[],
   extra: Circle[] = [],
   shape: CaseShape = CASE,
-  traced?: Pt[][],
 ): { outlines: Pt[][]; split: number | null } {
-  if (traced && traced.length > 1) {
-    const centre = (b: KeyBox): Pt => {
-      const cs = corners(b);
-      return [cs.reduce((s, [x]) => s + x, 0) / 4, cs.reduce((s, [, y]) => s + y, 0) / 4];
-    };
-    const owner = boxes.map((b) => nearestOf(traced, centre(b)));
-    const discOwner = extra.map((c) => nearestOf(traced, [c.cx, c.cy]));
-    const xs = traced.map((poly) => poly.map(([x]) => x));
-    return {
-      outlines: traced.map((poly, i) =>
-        fromTraced(
-          poly,
-          boxes.filter((_, k) => owner[k] === i),
-          extra.filter((_, k) => discOwner[k] === i),
-          boxes.filter((_, k) => owner[k] !== i),
-          shape.seam,
-        ),
-      ),
-      split: (Math.max(...xs[0]) + Math.min(...xs[1])) / 2,
-    };
-  }
   const { halves, split } = splitHalves(boxes, extra);
-  const side = (poly: Pt[]) => {
-    const x = poly.reduce((s, [px]) => s + px, 0) / poly.length;
-    return split === null ? 0 : x < split ? 0 : 1;
-  };
   return {
-    outlines: halves.map((h, i) => {
-      const others = halves.length > 1 ? halves[1 - i].boxes : [];
-      const real = traced?.find((poly) => side(poly) === i);
-      return real
-        ? fromTraced(real, h.boxes, h.circles, others, shape.seam)
-        : outline(h.boxes, h.circles, others, shape);
-    }),
+    outlines: halves.map((h, i) =>
+      outline(h.boxes, h.circles, halves.length > 1 ? halves[1 - i].boxes : [], shape),
+    ),
     split,
   };
 }
@@ -187,19 +119,13 @@ export function pathData(poly: Pt[]): string {
 // ---- the raster --------------------------------------------------------------
 
 /** The grid a half is drawn on: `pad` px around everything in it. */
-function grid(boxes: KeyBox[], circles: Circle[], extraPts: Pt[], cell: number, pad: number) {
+function grid(boxes: KeyBox[], circles: Circle[], cell: number, pad: number) {
   let { minX, minY, maxX, maxY } = bounds(boxes);
   for (const c of circles) {
     minX = Math.min(minX, c.cx - c.r);
     minY = Math.min(minY, c.cy - c.r);
     maxX = Math.max(maxX, c.cx + c.r);
     maxY = Math.max(maxY, c.cy + c.r);
-  }
-  for (const [x, y] of extraPts) {
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x);
-    maxY = Math.max(maxY, y);
   }
   const x0 = minX - pad;
   const y0 = minY - pad;
@@ -276,9 +202,7 @@ function distanceTo(keys: KeyBox[], discs: Circle[]): (p: Pt) => number {
 
 /** Give way to the other half: raise `field` wherever a point is not nearer
  *  our keys than theirs (half the difference of the two distances is how far
- *  past the line between them it lies), less half the seam on each side —
- *  except within `keep` px of our own keys, which stay on our case even where
- *  the layout has one overlap a key of the other half. */
+ *  past the line between them it lies), less half the seam on each side. */
 function giveWay(
   field: Float32Array,
   g: { W: number; H: number; at: (i: number, j: number) => Pt },
@@ -286,7 +210,6 @@ function giveWay(
   circles: Circle[],
   others: KeyBox[],
   seam: number,
-  keep = 0,
 ) {
   if (!others.length) return;
   const toOurs = distanceTo(ours, circles);
@@ -295,9 +218,7 @@ function giveWay(
     for (let i = 0; i < g.W; i++) {
       const k = j * g.W + i;
       const p = g.at(i, j);
-      const ours = toOurs(p);
-      if (ours <= keep) continue;
-      const past = (ours - toTheirs(p)) / 2 + seam / 2;
+      const past = (toOurs(p) - toTheirs(p)) / 2 + seam / 2;
       if (past > field[k]) field[k] = past;
     }
   }
@@ -309,29 +230,9 @@ function trace(field: Float32Array, g: { W: number; H: number; at: (i: number, j
   return loops.reduce((best, l) => (Math.abs(area(l)) > Math.abs(area(best)) ? l : best), loops[0] ?? []);
 }
 
-/** The real case (traced) ∪ every key cell ∪ the circles, outer corners of the
- *  cells rounded, then the seam with the other half. */
-function fromTraced(real: Pt[], boxes: KeyBox[], circles: Circle[], others: KeyBox[], seam: number): Pt[] {
-  const { pad, round, cell } = TRACED;
-  const g = grid(boxes, circles, real, cell, pad + round + 4 * cell);
-  const mask = paintKeys(g, boxes, pad, circles);
-  for (let j = 0; j < g.H; j++) {
-    for (let i = 0; i < g.W; i++) {
-      if (!mask[j * g.W + i] && contains(real, g.at(i, j))) mask[j * g.W + i] = 1;
-    }
-  }
-  // open by `round`: shrink, then the distance to what is left, less `round`
-  const core = threshold(edt(invert(mask), g.W, g.H), (d) => d * cell > round);
-  const toCore = edt(core, g.W, g.H);
-  const field = new Float32Array(g.W * g.H);
-  for (let k = 0; k < field.length; k++) field[k] = toCore[k] * cell - round;
-  giveWay(field, g, boxes, circles, others, seam, pad);
-  return trace(field, g);
-}
-
 function outline(boxes: KeyBox[], circles: Circle[], others: KeyBox[], s: CaseShape): Pt[] {
   const { cell } = s;
-  const g = grid(boxes, circles, [], cell, s.margin + s.close + s.round + 4 * cell);
+  const g = grid(boxes, circles, cell, s.margin + s.close + s.round + 4 * cell);
   const { W, H } = g;
 
   // 1. paint: each key cell grown by the margin (in its own, rotated frame)

@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { HOW_JA, type Activator, type ActivatorHow, type KeyActivator } from "../activators";
 import { bounds, toBoxes, UNIT, type KeyBox } from "../geometry";
+import { pcbBounds, segPath, type PcbCase } from "../pcbCase";
 import { pathData, silhouettes, type Circle } from "../silhouette";
 import { encoderLayerBinding, isLayerKey, labelText } from "../board";
 import type { Decor } from "../decor";
@@ -200,31 +201,35 @@ function TipBehavior({ name }: { name?: string }) {
 }
 
 /**
- * The case under each half (silhouette.ts): made from the key positions, so
- * it hugs the stagger, lets the thumb keys stick out and takes the trackball
- * in; on a split board the two cases meet along the line between their
- * nearest keys instead of overlapping.
+ * The case under each half. Where the board's PCB outline is known
+ * (decor.pcb, pcbCase.ts) it is that outline, filled and grown by the case's
+ * wall. Otherwise it is made from the key positions (silhouette.ts), so it
+ * hugs the stagger, lets the thumb keys stick out and takes the trackball in;
+ * on a split board the two cases meet along the line between their nearest
+ * keys instead of overlapping.
  */
-export function Plates({
-  boxes,
-  extra,
-  traced,
-}: {
-  boxes: KeyBox[];
-  extra: Circle[];
-  /** The real case (decor.outline), in layout units, when it is known. */
-  traced?: [number, number][][];
-}) {
-  const { outlines } = useMemo(
-    () =>
-      silhouettes(
-        boxes,
-        extra,
-        undefined,
-        traced?.map((poly) => poly.map(([x, y]): [number, number] => [x * UNIT, y * UNIT])),
-      ),
-    [boxes, extra, traced],
+export function Plates({ boxes, extra, pcb }: { boxes: KeyBox[]; extra: Circle[]; pcb?: PcbCase }) {
+  return pcb ? <PcbPlates pcb={pcb} /> : <GeneratedPlates boxes={boxes} extra={extra} />;
+}
+
+/** One group per half: the PCB's outline and its fills, each filled and
+ *  stroked in the plate colour, the stroke twice the wall wide, joins round. */
+function PcbPlates({ pcb }: { pcb: PcbCase }) {
+  return (
+    <g pointerEvents="none">
+      {pcb.halves.map((h, i) => (
+        <g key={i} data-plate={i} className="plate" strokeWidth={2 * pcb.wall * UNIT} strokeLinejoin="round">
+          {[h.edge, ...h.fills].map((loop, j) => (
+            <path key={j} d={segPath(loop, UNIT)} />
+          ))}
+        </g>
+      ))}
+    </g>
   );
+}
+
+function GeneratedPlates({ boxes, extra }: { boxes: KeyBox[]; extra: Circle[] }) {
+  const { outlines } = useMemo(() => silhouettes(boxes, extra), [boxes, extra]);
   return (
     <g pointerEvents="none">
       {outlines.map((o, i) => (
@@ -405,14 +410,21 @@ export default function Keyboard({
 
   if (!boxes.length) return <div className="p-8 text-zinc-500">レイアウト情報がありません。</div>;
 
-  // The trackball sits outside the key bounds, so fold it in before padding
-  // or it gets clipped by the viewBox.
+  // The trackball and the PCB's case reach past the key bounds, so fold them
+  // in before padding or the viewBox clips them.
   let { minX, minY, maxX, maxY } = bb;
   for (const c of decor?.trackball ? [decor.trackball] : []) {
     minX = Math.min(minX, (c.cx - c.r) * UNIT);
     minY = Math.min(minY, (c.cy - c.r) * UNIT);
     maxX = Math.max(maxX, (c.cx + c.r) * UNIT);
     maxY = Math.max(maxY, (c.cy + c.r) * UNIT);
+  }
+  if (decor?.pcb) {
+    const p = pcbBounds(decor.pcb);
+    minX = Math.min(minX, p.minX * UNIT);
+    minY = Math.min(minY, p.minY * UNIT);
+    maxX = Math.max(maxX, p.maxX * UNIT);
+    maxY = Math.max(maxY, p.maxY * UNIT);
   }
   const viewBox = [minX - PAD, minY - PAD, maxX - minX + PAD * 2, maxY - minY + PAD * 2].join(" ");
 
@@ -431,7 +443,7 @@ export default function Keyboard({
           </filter>
         </defs>
 
-        <Plates boxes={boxes} extra={ball} traced={decor?.outline} />
+        <Plates boxes={boxes} extra={ball} pcb={decor?.pcb} />
 
         {boxes.map((b) => {
           const binding: Binding | undefined = layer.bindings[b.pos];

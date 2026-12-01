@@ -1,4 +1,6 @@
-import { ROBA_CASE, ROBA_TRACKBALL } from "./caseOutline";
+import { ROBA_CASE } from "./caseOutline";
+import { ROBA_TRACKBALL } from "./caseTrackball";
+import type { PcbCase } from "./pcbCase";
 
 /** Non-key items drawn on the board, in layout units (1/100 key). Keyed by
  *  `<layout name>:<key count>` because the device only reports those two —
@@ -14,21 +16,22 @@ export interface Decor {
    *  a layer is a runtime edit, so a stale note disappears instead of landing
    *  on whatever layer inherited the index. */
   layerNotes?: Record<string, string>;
-  /** The real case, one polygon per half, when it has been traced from a
-   *  photo (demo/trace-case.mjs). Without it the case is generated from the
-   *  key positions (silhouette.ts). */
-  outline?: [number, number][][];
+  /** The real case, from the board's PCB outline (pcbCase.ts), when its
+   *  design data is at hand (demo/kicad_layout.py). Without it the case is
+   *  generated from the key positions (silhouette.ts). */
+  pcb?: PcbCase;
 }
 
 export const DECOR: Record<string, Decor> = {
   // roBa / roBaish: the left encoder is a horizontal wheel sitting on the
-  // Mute key (pos 15; clicking the wheel is that key). The trackball and the
-  // case are where a photo of the real board puts them (demo/trace-case.mjs):
-  // right of Enter, under the M / , columns.
+  // Mute key (pos 15; clicking the wheel is that key). The case is the
+  // outline of the roBa's PCBs (kumamuk-git/roBa, GPL-3.0; caseOutline.ts);
+  // the trackball is where a photo of the real board puts it
+  // (demo/photo-fit.mjs): right of Enter, in the PCB's bay under M / ,.
   "Default:43": {
     encoders: [{ sensor: 0, pos: 15 }],
     trackball: ROBA_TRACKBALL,
-    outline: ROBA_CASE,
+    pcb: ROBA_CASE,
     layerNotes: {
       MOUSE: "トラックボールを動かすと自動で入る (automouse-layer、ファーム固定)",
       SCROLL: "SCROLL は , の長押し中にトラックボールがスクロールになる層 (scroll-layers、ファーム固定)",

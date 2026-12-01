@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { isLayerKey } from "../board";
 import { decorFor } from "../decor";
 import { bounds, toBoxes, UNIT } from "../geometry";
+import { pcbBounds } from "../pcbCase";
 import type { Behavior, Layer, LayoutKey } from "../types";
 import { KeyLabel, Plates } from "./Keyboard";
 
@@ -43,12 +44,19 @@ export default function MiniBoard({
     maxX = Math.max(maxX, c.cx + c.r);
     maxY = Math.max(maxY, c.cy + c.r);
   }
+  if (decor?.pcb) {
+    const p = pcbBounds(decor.pcb);
+    minX = Math.min(minX, p.minX * UNIT);
+    minY = Math.min(minY, p.minY * UNIT);
+    maxX = Math.max(maxX, p.maxX * UNIT);
+    maxY = Math.max(maxY, p.maxY * UNIT);
+  }
   const area = { minX: minX - PAD, minY: minY - PAD, maxX: maxX + PAD, maxY: maxY + PAD };
   const viewBox = [area.minX, area.minY, area.maxX - area.minX, area.maxY - area.minY].join(" ");
 
   return (
     <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="h-full w-full">
-      <Plates boxes={boxes} extra={extra} traced={decor?.outline} />
+      <Plates boxes={boxes} extra={extra} pcb={decor?.pcb} />
       {extra.map((c, i) => (
         <circle key={i} cx={c.cx} cy={c.cy} r={c.r} className="cap-dim" strokeWidth={1} />
       ))}
