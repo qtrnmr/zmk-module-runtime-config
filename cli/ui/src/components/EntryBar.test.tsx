@@ -7,9 +7,10 @@ import type { Behavior, Layer } from "../types";
 import Keyboard from "./Keyboard";
 
 // The violet "you would press this to be here" bar on a key that also carries
-// a hold badge (英数: tap 英数, hold SETTING). It sat 1px right of the badge
-// and touched it; it now shares the badge's left edge with a gap above it.
-// Checked on the drawn markup, not on a copy of the arithmetic.
+// a hold badge (英数: tap 英数, hold SETTING). The badge used to sit in the
+// top-left corner under a centred bar, which looked shifted; both are centred
+// now, and the bar keeps to the straight part of the cap's top edge (a longer
+// one ran into the rounded corners). Checked on the drawn markup.
 
 const layers = fixture.state.keymap.layers as unknown as Layer[];
 const behaviors = fixture.state.behaviors as unknown as Behavior[];
@@ -55,19 +56,24 @@ describe("the layer-entry bar", () => {
     expect(drawn([act]).querySelectorAll("rect.fill-violet-400")).toHaveLength(1);
   });
 
-  it("shares the hold badge's left edge and leaves a gap above it", () => {
+  it("is centred with the hold badge, above it, clear of the cap's corners", () => {
     const act: KeyActivator = { kind: "key", layer: 0, pos: POS, how: "tap", behavior: "lt" };
     const bar = drawn([act]).querySelector("rect.fill-violet-400")!;
     const key = bar.closest("g")!.parentElement!; // the key's own <g>
+    const cap = key.querySelector("rect")!; // the cap is the key's first shape
     const badge = key.querySelector("rect.cap-badge")!;
     const [cx, cy] = translate(badge.parentElement!.parentElement); // the legend, centred on the cap
     const [bx, by] = translate(badge.parentElement); // the badge, from the centre
-    const barX = Number(bar.getAttribute("x"));
-    const barY = Number(bar.getAttribute("y"));
-    const barH = Number(bar.getAttribute("height"));
-    expect(barX).toBeCloseTo(cx + bx, 6); // same left edge
-    const gap = cy + by - (barY + barH);
+    const n = (el: Element, a: string) => Number(el.getAttribute(a));
+    const barMid = n(bar, "x") + n(bar, "width") / 2;
+    const badgeMid = cx + bx + n(badge, "width") / 2;
+    expect(barMid).toBeCloseTo(cx, 6); // the bar is centred on the cap
+    expect(badgeMid).toBeCloseTo(cx, 6); // and so is the badge
+    const gap = cy + by - (n(bar, "y") + n(bar, "height"));
     expect(gap).toBeGreaterThanOrEqual(1); // not touching
     expect(gap).toBeLessThanOrEqual(3); // still reads as the top of the cap
+    const rx = n(cap, "rx");
+    expect(n(bar, "x")).toBeGreaterThanOrEqual(n(cap, "x") + rx); // clear of the left corner
+    expect(n(bar, "x") + n(bar, "width")).toBeLessThanOrEqual(n(cap, "x") + n(cap, "width") - rx); // and the right
   });
 });

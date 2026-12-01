@@ -114,22 +114,26 @@ function fitTap(text: string): string {
 
 /** Widest a hold badge may be: a 1u cap is 54px, less a 3px margin each side. */
 const BADGE_MAX = 46;
-/** The hold badge's top-left corner, from the cap's centre. The violet
- *  "enters this layer" bar lines up with it (same left edge, just above). */
-const BADGE_LEFT = -24;
+/** The hold badge's top edge, from the cap's centre. */
 const BADGE_TOP = -22;
+/** The cap's corner radius; the violet "enters this layer" bar stays on the
+ *  straight part of the top edge, between the two corners. */
+const CAP_RX = 7;
 
 /**
  * What the key does when held — Ctrl, Shift, a layer name — as a small badge
- * in the cap's top-left corner, so the cap's face is left to the legend you
- * type with. Width is estimated from the text (SVG cannot measure before it
- * draws); a name too long for the cap is squeezed to fit, never clipped.
+ * centred along the cap's top, so the cap's face is left to the legend you
+ * type with. Centred, not in the top-left corner: the legend below and the
+ * violet layer-entry bar above are centred too, and a left-aligned badge
+ * under a centred bar looked shifted. Width is estimated from the text (SVG
+ * cannot measure before it draws); a name too long for the cap is squeezed to
+ * fit, never clipped.
  */
 function HoldBadge({ text }: { text: string }) {
   const natural = text.length * 5 + 7;
   const w = Math.min(BADGE_MAX, natural);
   return (
-    <g transform={`translate(${BADGE_LEFT} ${BADGE_TOP})`}>
+    <g transform={`translate(${-w / 2} ${BADGE_TOP})`}>
       <rect width={w} height={11} rx={3} className="cap-badge" />
       <text
         x={w / 2}
@@ -530,7 +534,7 @@ export default function Keyboard({
                 y={b.y + G}
                 width={b.w - 2 * G}
                 height={b.h - 2 * G}
-                rx={7}
+                rx={CAP_RX}
                 filter="url(#capShadow)"
                 className={plain ? "" : transparent ? "cap-dim" : tone === "accent" ? "cap-accent" : "cap"}
                 style={{
@@ -598,14 +602,14 @@ export default function Keyboard({
                 // Deliberately not the selection's frame: this key is not the
                 // one you are looking at, it is the one you would hold to be
                 // here — so it gets its own colour along the top edge.
-                // Lined up with the hold badge: same left edge, centred on the
-                // cap, 1.5px above the badge. Drawn from the cap's edge instead,
-                // it sat 1px off the badge and touched it.
+                // Centred like the hold badge below it (1.5px above it), and
+                // only along the straight part of the top edge: any longer and
+                // it runs into the cap's rounded corners.
                 <g pointerEvents="none">
                   <rect
-                    x={b.x + b.w / 2 + BADGE_LEFT}
+                    x={b.x + G + CAP_RX}
                     y={b.y + b.h / 2 + BADGE_TOP - 1.5 - 2}
-                    width={-2 * BADGE_LEFT}
+                    width={b.w - 2 * G - 2 * CAP_RX}
                     height={2}
                     rx={1}
                     className="fill-violet-400"
