@@ -94,7 +94,10 @@ pnpm test                   # vitest: geometry (layout maths), prettyKeycode and
 The whole UI and the 小窓 use a light theme after conductor studio (warm-grey
 page, white cards, white caps on grey plates, layer keys in orange, hold
 actions as a purple badge). Fonts: Inter and JetBrains Mono (OFL), bundled
-from `@fontsource` — latin only, nothing fetched at run time.
+from `@fontsource` — latin only, nothing fetched at run time. Their licences
+are in `public/licenses/` and end up in `static/licenses/` with the build: the
+OFL allows redistribution only with the licence, and
+`tests/test_ui_static_fonts.py` fails when a bundled family has none.
 
 `index.html` puts `data-theme="studio"` on `<html>` (KeymapPip on its own
 root: the 小窓 is a document of its own). Inside it `index.css` turns
