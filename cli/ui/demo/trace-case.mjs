@@ -70,8 +70,8 @@ const PHOTO = {
       28: [462.5, 319], 29: [512, 307.5], 30: [562, 303], 31: [610.5, 296], 32: [658.5, 310], 33: [706, 332],
       42: [705.5, 381],
     },
-    // the ball itself (centre, radius): only reported, for comparison with
-    // the circle decor.ts draws
+    // the ball (centre, radius): its outline, shaded side included. The
+    // sensor box to its right is not drawn, only traced into the edge.
     ball: [579.5, 377.5, 35],
     edge: [
       [419, 186], [420, 181], [424, 177],
@@ -152,12 +152,15 @@ function report() {
       console.log(`    ${String(r.legend).padEnd(10)} pos ${String(r.pos).padStart(2)}  ${(r.units / 100).toFixed(3)} u  ${r.px.toFixed(1)} px`);
     }
   }
+  const { cx, cy, r } = trackball();
+  console.log(`right: the trackball in layout units: centre (${cx}, ${cy}), r ${r}`);
+}
+
+/** The photo's ball, carried by the right half's fit, rounded to a unit. */
+function trackball() {
   const [bx, by, br] = PHOTO.right.ball;
   const [cx, cy] = FIT.right.t.fwd([bx, by]);
-  console.log(
-    `right: the photo's trackball in layout units: centre (${cx.toFixed(0)}, ${cy.toFixed(0)}), r ${(br * FIT.right.t.scale).toFixed(0)} ` +
-      `(decor.ts draws (938, 392), r 48)`,
-  );
+  return { cx: Math.round(cx), cy: Math.round(cy), r: Math.round(br * FIT.right.t.scale) };
 }
 
 function writeOutline() {
@@ -171,7 +174,9 @@ function writeOutline() {
       `// The roBa's case, traced from a photo of the real board (not in the repo),\n` +
       `// each half carried into layout units (1/100 key) by its own similarity fit\n` +
       `// to the firmware's key centres. Clockwise from the top-left; left, right.\n` +
-      `export const ROBA_CASE: [number, number][][] = ${JSON.stringify([left, right])};\n`,
+      `export const ROBA_CASE: [number, number][][] = ${JSON.stringify([left, right])};\n` +
+      `\n// The trackball, from the same photo and the right half's fit.\n` +
+      `export const ROBA_TRACKBALL = ${JSON.stringify(trackball()).replace(/"(\w+)":/g, "$1: ").replace(/,/g, ", ").replace("{", "{ ").replace("}", " }")};\n`,
   );
   console.log(`wrote ${out}`);
 }
@@ -310,6 +315,10 @@ async function view(photo, out, x0, y0, w, h, scale = 5) {
       g += `<circle cx="${x}" cy="${y}" r="1.2" fill="none" stroke="#0f0" stroke-width="0.5"/><text x="${x + 1.5}" y="${y - 1}" font-size="${10 / S}" fill="#0f0">${pos}</text>`;
     }
     for (const { px } of cellsPx(side)) g += `<polygon points="${pts(px)}" fill="none" stroke="#fa0" stroke-width="0.35" stroke-dasharray="1 1"/>`;
+    if (PHOTO[side].ball) {
+      const [bx, by, br] = PHOTO[side].ball;
+      g += `<circle cx="${bx}" cy="${by}" r="${br}" fill="none" stroke="#0ff" stroke-width="0.5"/><circle cx="${bx}" cy="${by}" r="0.8" fill="#0ff"/>`;
+    }
   }
   const W = Math.round(w * S), H = Math.round(h * S);
   await withChrome((page) =>
@@ -412,7 +421,7 @@ async function overlay(url, photo, outDir) {
     }
     const drawn = await drawnOutlines(page, url); // [left, right], units
     if (drawn.length !== 2) throw new Error(`expected two plates, found ${drawn.length}`);
-    const ball = { cx: 938, cy: 392, r: 48 }; // decor.ts
+    const ball = trackball(); // what decor.ts draws (src/caseOutline.ts)
     for (const [i, side] of ["left", "right"].entries()) {
       const { t } = FIT[side];
       const traced = PHOTO[side].edge; // px

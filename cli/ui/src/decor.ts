@@ -1,4 +1,4 @@
-import { ROBA_CASE } from "./caseOutline";
+import { ROBA_CASE, ROBA_TRACKBALL } from "./caseOutline";
 
 /** Non-key items drawn on the board, in layout units (1/100 key). Keyed by
  *  `<layout name>:<key count>` because the device only reports those two —
@@ -22,12 +22,12 @@ export interface Decor {
 
 export const DECOR: Record<string, Decor> = {
   // roBa / roBaish: the left encoder is a horizontal wheel sitting on the
-  // Mute key (pos 15; clicking the wheel is that key). Trackball where the
-  // mirror of the 英数 key (pos 37) would be: the third right-thumb slot,
-  // right of Enter.
+  // Mute key (pos 15; clicking the wheel is that key). The trackball and the
+  // case are where a photo of the real board puts them (demo/trace-case.mjs):
+  // right of Enter, under the M / , columns.
   "Default:43": {
     encoders: [{ sensor: 0, pos: 15 }],
-    trackball: { cx: 938, cy: 392, r: 48 },
+    trackball: ROBA_TRACKBALL,
     outline: ROBA_CASE,
     layerNotes: {
       MOUSE: "トラックボールを動かすと自動で入る (automouse-layer、ファーム固定)",

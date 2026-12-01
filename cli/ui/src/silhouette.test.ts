@@ -153,6 +153,22 @@ describe("the roBa's traced case", () => {
     expect(contains(l, u(312, 408))).toBe(true);
   });
 
+  it("draws the trackball where the photo has it", () => {
+    // right of Enter, its centre between the M and , columns (the photo's
+    // ball sits under their boundary), bigger than a key, and clear of the
+    // keys around it
+    const m = key(30);
+    const comma = key(31);
+    expect(ball.cx).toBeGreaterThan(m.x + m.w / 2);
+    expect(ball.cx).toBeLessThan(comma.x + comma.w / 2);
+    expect(2 * ball.r).toBeGreaterThan(1.2 * 100 * UNIT);
+    for (const b of boxes) {
+      for (const c of corners(b)) {
+        expect(Math.hypot(c[0] - ball.cx, c[1] - ball.cy), `key ${b.pos}`).toBeGreaterThan(ball.r);
+      }
+    }
+  });
+
   it("has the same hump over the right hand's inner column", () => {
     // above '-' (pos 16, top at y = 137)
     expect(contains(r, u(750, 87))).toBe(true);
