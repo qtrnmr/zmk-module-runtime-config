@@ -29,10 +29,11 @@ class FakeKeyboard:
     requests by name ("disable", ...) and "close" when the port is closed."""
     timeout = 0.1
 
-    def __init__(self, log: list, has_monitor=True, broken=False):
+    def __init__(self, log: list, has_monitor=True, broken=False, on_request=None):
         self.log = log
         self.has_monitor = has_monitor
         self.broken = broken
+        self.on_request = on_request
         self._out = bytearray()
 
     def write(self, b):
@@ -54,6 +55,8 @@ class FakeKeyboard:
             m = mon_pb2.Request()
             m.ParseFromString(req.custom.call.payload)
             self.log.append(m.WhichOneof("request_type"))
+            if self.on_request is not None:
+                self.on_request(self.log)
             ok = mon_pb2.Response()
             ok.ok.ok = True
             resp.request_response.custom.call.payload = ok.SerializeToString()
@@ -75,17 +78,19 @@ class FakeKeyboard:
 
 
 class FakeHttpd:
-    """Stands in for the HTTP server; serve_forever() runs `stop`, which must
-    end it the way a user would (Ctrl-C, kill, closing the terminal)."""
+    """Stands in for the HTTP server; serve_forever() runs `stop(session)`,
+    which must end it the way a user would (Ctrl-C, kill, closing the
+    terminal)."""
     server_address = ("127.0.0.1", 0)
 
-    def __init__(self, log: list, stop):
+    def __init__(self, log: list, stop, session):
         self.log = log
         self.stop = stop
+        self.session = session
 
     def serve_forever(self):
         self.log.append("serving")
-        self.stop()
+        self.stop(self.session)
         raise AssertionError("serve_forever was not interrupted")
 
     def server_close(self):
@@ -102,8 +107,12 @@ def run(monkeypatch, tmp_path):
         monkeypatch.setattr(SV, "_snapshot",
                             lambda session: {"path": str(tmp_path / "snap.bin"), "bytes": 0})
         monkeypatch.setattr(SV, "append_backup", lambda entry: None)
-        monkeypatch.setattr(SV, "make_server", lambda *a, **k: FakeHttpd(log, stop))
-        SV.serve(port="/dev/fake-roBa", open_browser=False)
+        monkeypatch.setattr(SV, "make_server",
+                            lambda session, *a, **k: FakeHttpd(log, stop, session))
+        try:
+            SV.serve(port="/dev/fake-roBa", open_browser=False)
+        except KeyboardInterrupt:  # pytest would abort the whole run on it
+            pytest.fail(f"serve() let a KeyboardInterrupt out; log={log}")
         return log
     before = {sig: signal.getsignal(sig) for sig in SV.EXIT_SIGNALS}
     yield _run
@@ -111,15 +120,24 @@ def run(monkeypatch, tmp_path):
         signal.signal(sig, handler)
 
 
-def ctrl_c():
+def ctrl_c(_session):
     raise KeyboardInterrupt
+
+
+def with_a_page_open(stop):
+    """As at the accident: a page is streaming, so the monitor is on and the
+    mux reader thread owns the port when the server is told to stop."""
+    def _stop(session):
+        session.monitor_open()
+        stop(session)
+    return _stop
 
 
 def deliver(sig):
     """Send `sig` to ourselves, as the shell / `kill` / a closing terminal
     would. Refuses when nothing is installed for it, so a missing handler
     fails the test instead of killing the test run."""
-    def stop():
+    def stop(_session):
         if not callable(signal.getsignal(sig)):
             raise AssertionError(f"no handler for {signal.Signals(sig).name}")
         signal.raise_signal(sig)
@@ -137,6 +155,27 @@ def test_every_exit_switches_the_monitor_off_before_the_port_closes(run, sig):
     log = run(deliver(getattr(signal, sig)))
     after = log[log.index("serving") + 1:]
     assert after == ["disable", "close"]
+
+
+@pytest.mark.parametrize("sig", ["SIGINT", "SIGTERM", "SIGHUP"])
+def test_with_a_page_open_too(run, sig):
+    log = run(with_a_page_open(deliver(getattr(signal, sig))))
+    after = log[log.index("serving") + 1:]
+    assert after == ["enable", "get_layers", "disable", "close"]
+
+
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGHUP"])
+def test_the_same_signal_again_during_clean_up_does_not_cut_it_short(run, sig):
+    """Closing a terminal can deliver SIGHUP twice; the second one lands while
+    the exit-time disable is on its way."""
+    signum = getattr(signal, sig)
+
+    def again(log):
+        if "serving" in log and log[-1] == "disable":
+            signal.raise_signal(signum)
+
+    log = run(deliver(signum), on_request=again)
+    assert log[log.index("serving") + 1:] == ["disable", "close"]
 
 
 def test_firmware_without_the_monitor_is_sent_no_disable(run, capsys):

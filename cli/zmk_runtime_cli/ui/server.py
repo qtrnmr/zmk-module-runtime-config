@@ -859,6 +859,11 @@ def serve(port: str | None = None, http_port: int = 8760, open_browser: bool = T
     except KeyboardInterrupt:
         pass
     finally:
+        # A second SIGTERM / SIGHUP must not cut the clean-up short: closing a
+        # terminal can deliver SIGHUP twice (the kernel, then the shell). Ctrl-C
+        # is left alone, so a hung exit can still be broken off by hand.
+        for sig in EXIT_SIGNALS:
+            signal.signal(sig, signal.SIG_IGN)
         _monitor_off(session, "exit")           # while the port is still open
         httpd.server_close()
         session.close()
