@@ -58,7 +58,12 @@
 //    right. With the default 64-byte ring (CONFIG_ZMK_STUDIO_RPC_TX_BUF_SIZE)
 //    and ~22-byte key frames, the wait in (b) is what keeps a burst (a
 //    hold-tap deciding and replaying the keys it held back) whole; a larger
-//    ring makes the wait rarely needed.
+//    ring makes the wait rarely needed. Not too large, though: ZMK's
+//    serial_cb also spins when this ring holds more than the CDC ACM ring
+//    (CONFIG_USB_CDC_ACM_RINGBUF_SIZE) has free, even with the host reading.
+//    With a 1024-byte CDC ring, a model of the two rings found that possible
+//    from 363 bytes up while a long response (the ~3.4 KB keymap) streams;
+//    256 stays clear of it.
 
 #include <string.h>
 
