@@ -15,6 +15,15 @@
  *   node demo/trace-case.mjs view <photo> <out.png> <x> <y> <w> <h> [scale]
  *       a crop of the photo, enlarged, with a pixel grid, the traced edge and
  *       the key centres — for reading and checking points
+ *   node demo/trace-case.mjs layout <photo> <roBa.dtsi> <out-dir> [--gap <units>]
+ *       a physical layout for the firmware, measured off the photo: each
+ *       column's stagger (x kept, rows 1u apart) and the five thumb keys'
+ *       centres and turns. Writes <out-dir>/roba-keys-new.dtsi (the `keys`
+ *       block, to paste over roBa.dtsi's) and <out-dir>/roBa-new.dtsi (a copy
+ *       of the given file with it pasted in); prints the old -> new table and
+ *       how close the two hands' keys come. --gap moves the right hand along
+ *       x until its keys are that far from the left hand's (files then end in
+ *       -gap<units>); without it every column keeps its x
  *   node demo/trace-case.mjs overlay <demo-url> <photo> <out-dir>
  *       for each half, the photo with the case zmkrt ui draws (read from the
  *       running demo, so it is the real thing) and the firmware's key cells
@@ -46,6 +55,11 @@ const PHOTO = {
       22: [79.5, 319], 23: [131, 300.5], 24: [181, 288.5], 25: [231, 296], 26: [281, 304], 27: [332.5, 318],
       34: [78, 370], 35: [130, 350.5], 36: [180.5, 337.5], 37: [237, 367],
     },
+    thumbs: {
+      37: [[210.6, 343.2], [263.2, 342.6], [263.6, 392.2], [210.4, 391.4]],
+      38: [[271.6, 344.6], [323, 353.6], [318.2, 402], [266, 394.4]],
+      39: [[332, 359.4], [381, 378], [369.4, 420], [319.4, 405]],
+    },
     edge: [
       [57, 196], [58, 190], [62, 187],
       [101, 187], [104, 185], [105, 180], [106, 175], [109, 172],
@@ -69,6 +83,13 @@ const PHOTO = {
       16: [462, 269], 17: [512.5, 258], 18: [562.5, 252.5], 19: [612, 246], 20: [660, 260.5], 21: [707.5, 282.5],
       28: [462.5, 319], 29: [512, 307.5], 30: [562, 303], 31: [610.5, 296], 32: [658.5, 310], 33: [706, 332],
       42: [705.5, 381],
+    },
+    // the thumb keys' caps, corners clockwise from the top-left (for the
+    // orange ones the layout subcommand measures the photo itself instead,
+    // and these serve as a check on reading corners by eye)
+    thumbs: {
+      40: [[416.7, 374.2], [455, 364.7], [465.8, 404.2], [426.7, 415]],
+      41: [[473.3, 355.8], [516.7, 352.5], [520, 395], [477.5, 399.2]],
     },
     // the ball (centre, radius): its outline, shaded side included. The
     // sensor box to its right is not drawn, only traced into the edge.
@@ -489,6 +510,329 @@ async function overlay(url, photo, outDir) {
   });
 }
 
+// ---- a new physical layout from the photo -------------------------------------
+
+/** Column x (layout units) and row of every key that is not a thumb key: the
+ *  structure the firmware's layout already has, which the photo only moves
+ *  up and down per column. */
+const COLUMNS = {
+  left: { 0: [0, 0], 1: [100, 0], 2: [200, 0], 3: [300, 0], 4: [400, 0],
+    10: [0, 1], 11: [100, 1], 12: [200, 1], 13: [300, 1], 14: [400, 1], 15: [500, 1],
+    22: [0, 2], 23: [100, 2], 24: [200, 2], 25: [300, 2], 26: [400, 2], 27: [500, 2],
+    34: [0, 3], 35: [100, 3], 36: [200, 3] },
+  right: { 5: [800, 0], 6: [900, 0], 7: [1000, 0], 8: [1100, 0], 9: [1200, 0],
+    16: [700, 1], 17: [800, 1], 18: [900, 1], 19: [1000, 1], 20: [1100, 1], 21: [1200, 1],
+    28: [700, 2], 29: [800, 2], 30: [900, 2], 31: [1000, 2], 32: [1100, 2], 33: [1200, 2],
+    42: [1200, 3] },
+};
+const THUMBS = { left: [37, 38, 39], right: [40, 41] };
+
+/** Solve the normal equations of a small least-squares problem. */
+function lstsq(rows, rhs) {
+  const n = rows[0].length;
+  const A = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+  rows.forEach((r, k) => {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) A[i][j] += r[i] * r[j];
+      A[i][n] += r[i] * rhs[k];
+    }
+  });
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k;
+    [A[i], A[p]] = [A[p], A[i]];
+    for (let k = 0; k < n; k++) {
+      if (k === i) continue;
+      const f = A[k][i] / A[i][i];
+      for (let j = i; j <= n; j++) A[k][j] -= f * A[i][j];
+    }
+  }
+  return A.map((r, i) => r[n] / r[i]);
+}
+
+/**
+ * One hand: a similarity transform (photo px -> layout units) and each
+ * column's stagger, fitted together. A key's x is its column's (fixed, the
+ * firmware's); its y is its column's offset plus 100 per row. Shifting every
+ * column up and the whole hand down by the same amount fits equally well, so
+ * the mean offset is held at the old layout's: the hand stays where it was.
+ * Thumbs are not part of it; the encoder wheel (pos 15) is not measured and
+ * just follows its column.
+ */
+function fitStructure(side, old) {
+  const cols = COLUMNS[side];
+  const measured = Object.keys(PHOTO[side].keys).map(Number).filter((p) => p in cols);
+  const colXs = [...new Set(Object.values(cols).map(([x]) => x))].sort((a, b) => a - b);
+  const ci = (x) => colXs.indexOf(x);
+  const n = 4 + colXs.length; // ar, ai, bx, by, c_0..c_m
+  const rows = [], rhs = [];
+  for (const p of measured) {
+    const [zx, zy] = PHOTO[side].keys[p];
+    const [cx, row] = cols[p];
+    const rx = new Array(n).fill(0);
+    rx[0] = zx; rx[1] = -zy; rx[2] = 1;
+    rows.push(rx); rhs.push(cx + 50);
+    const ry = new Array(n).fill(0);
+    ry[0] = zy; ry[1] = zx; ry[3] = 1; ry[4 + ci(cx)] = -1;
+    rows.push(ry); rhs.push(50 + 100 * row);
+  }
+  // hold the mean column offset at the old layout's (heavily weighted)
+  const oldOffset = (x) => {
+    const p = Object.keys(cols).map(Number).find((q) => cols[q][0] === x);
+    const k = old.find((k) => k.pos === p);
+    return k.y - 100 * cols[p][1];
+  };
+  const W = 1e3;
+  const rc = new Array(n).fill(0);
+  colXs.forEach((x, i) => (rc[4 + i] = W));
+  rows.push(rc);
+  rhs.push(W * colXs.reduce((s, x) => s + oldOffset(x), 0));
+  const u = lstsq(rows, rhs);
+  const a = [u[0], u[1]], b = [u[2], u[3]];
+  const fwd = ([x, y]) => [a[0] * x - a[1] * y + b[0], a[0] * y + a[1] * x + b[1]];
+  const offsets = Object.fromEntries(colXs.map((x, i) => [x, u[4 + i]]));
+  // how far each column's keys sit from its x, and each key from its place
+  const colX = Object.fromEntries(colXs.map((x) => {
+    const ks = measured.filter((p) => cols[p][0] === x);
+    return [x, ks.reduce((s, p) => s + fwd(PHOTO[side].keys[p])[0], 0) / ks.length - (x + 50)];
+  }));
+  const residuals = measured.map((p) => {
+    const [mx, my] = fwd(PHOTO[side].keys[p]);
+    const [cx, row] = cols[p];
+    return { pos: p, units: Math.hypot(mx - (cx + 50), my - (offsets[cx] + 50 + 100 * row)) };
+  });
+  const scale = Math.hypot(...a);
+  return { fwd, offsets, colX, residuals, scale, degrees: (Math.atan2(a[1], a[0]) * 180) / Math.PI };
+}
+
+/** A cap's centre and turn from its four corners (clockwise from top-left):
+ *  the mean of the corners, and the mean direction of its four edges. */
+function fromCorners(c) {
+  const centre = [c.reduce((s, p) => s + p[0], 0) / 4, c.reduce((s, p) => s + p[1], 0) / 4];
+  const ang = (p, q, turn) => Math.atan2(q[1] - p[1], q[0] - p[0]) - turn;
+  const t = [ang(c[0], c[1], 0), ang(c[1], c[2], Math.PI / 2), ang(c[3], c[2], 0), ang(c[0], c[3], Math.PI / 2)];
+  const deg = (Math.atan2(t.reduce((s, x) => s + Math.sin(x), 0), t.reduce((s, x) => s + Math.cos(x), 0)) * 180) / Math.PI;
+  return { centre, deg };
+}
+
+/**
+ * The orange thumb caps, measured off the photo: orange pixels (hue 5-40°,
+ * saturated, bright) grouped into blobs, each blob's convex hull fitted with
+ * its smallest enclosing rectangle — whose centre and turn are the cap's.
+ */
+async function orangeCaps(page, photo) {
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 800, height: 600, deviceScaleFactor: 1, mobile: false });
+  const { frameTree } = await page.send("Page.getFrameTree", {});
+  await page.send("Page.setDocumentContent", {
+    frameId: frameTree.frame.id,
+    html: `<!doctype html><img id="p" src="data:image/png;base64,${readFileSync(photo).toString("base64")}">`,
+  });
+  return page.evaluate(`(async () => {
+    const im = document.getElementById("p");
+    await im.decode();
+    const c = document.createElement("canvas");
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(im, 0, 0);
+    const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
+    const orange = new Uint8Array(W * H);
+    for (let k = 0; k < W * H; k++) {
+      const r = d[4 * k] / 255, gg = d[4 * k + 1] / 255, b = d[4 * k + 2] / 255;
+      const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), s = mx ? (mx - mn) / mx : 0;
+      let h = 0;
+      if (mx > mn) h = mx === r ? (60 * (gg - b)) / (mx - mn) : mx === gg ? 60 * (2 + (b - r) / (mx - mn)) : 60 * (4 + (r - gg) / (mx - mn));
+      if (h < 0) h += 360;
+      orange[k] = h >= 5 && h <= 40 && s > 0.45 && mx > 0.45 ? 1 : 0;
+    }
+    const seen = new Uint8Array(W * H), blobs = [];
+    for (let k = 0; k < W * H; k++) {
+      if (!orange[k] || seen[k]) continue;
+      const stack = [k], px = [];
+      seen[k] = 1;
+      while (stack.length) {
+        const q = stack.pop(); px.push(q);
+        const x = q % W, y = (q - x) / W;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy, nk = ny * W + nx;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && orange[nk] && !seen[nk]) { seen[nk] = 1; stack.push(nk); }
+        }
+      }
+      if (px.length > 800) blobs.push(px.map((q) => [q % W + 0.5, (q - (q % W)) / W + 0.5]));
+    }
+    const hull = (pts) => {
+      const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const half = (ps) => { const out = []; for (const q of ps) { while (out.length >= 2 && cr(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop(); out.push(q); } out.pop(); return out; };
+      return [...half(p), ...half(p.slice().reverse())];
+    };
+    return blobs.map((px) => {
+      const h = hull(px);
+      let best = null;
+      for (let i = 0; i < h.length; i++) {
+        const [ax, ay] = h[i], [bx, by] = h[(i + 1) % h.length];
+        const t = Math.atan2(by - ay, bx - ax), ux = Math.cos(t), uy = Math.sin(t);
+        let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+        for (const [x, y] of h) { const p = x * ux + y * uy, q = -x * uy + y * ux; a0 = Math.min(a0, p); a1 = Math.max(a1, p); b0 = Math.min(b0, q); b1 = Math.max(b1, q); }
+        const area = (a1 - a0) * (b1 - b0);
+        if (!best || area < best.area) {
+          const pc = (a0 + a1) / 2, qc = (b0 + b1) / 2;
+          best = { area, centre: [pc * ux - qc * uy, pc * uy + qc * ux], t, w: a1 - a0, h: b1 - b0 };
+        }
+      }
+      // the turn of the side nearest to horizontal
+      let deg = (best.t * 180) / Math.PI;
+      while (deg > 45) deg -= 90;
+      while (deg <= -45) deg += 90;
+      return { centre: best.centre, deg, size: [best.w, best.h], pixels: px.length };
+    }).sort((a, b) => a.centre[0] - b.centre[0]);
+  })()`);
+}
+
+/** The `keys = ... ;` block of roBa.dtsi, in its own layout. */
+function dtsiBlock(keys) {
+  const num = (v) => (v < 0 ? `(${v})` : String(v));
+  const line = (k, first) =>
+    `            ${first ? "=" : ","} <&key_physical_attrs 100 100` +
+    [[k.x, 5], [k.y, 5], [k.r, 8], [k.rx, 6], [k.ry, 6]].map(([v, w]) => (" " + num(v)).padStart(w)).join("") + ">";
+  const groups = [[0, 4], [5, 9], [10, 15], [16, 21], [22, 27], [28, 33], [34, 39], [40, 41], [42, 42]];
+  const by = Object.fromEntries(keys.map((k) => [k.pos, k]));
+  const out = ["        keys  //                     w   h    x    y     rot    rx    ry"];
+  groups.forEach(([a, b], gi) => {
+    if (gi > 0) out.push(gi === 7 ? "\n\n" : "");
+    for (let p = a; p <= b; p++) out.push(line(by[p], p === 0));
+  });
+  out.push("", "            ;");
+  return out.join("\n");
+}
+
+/** Every `&key_physical_attrs w h x y rot rx ry` of a dtsi, in order. */
+function parseDtsi(text) {
+  const re = /&key_physical_attrs\s+(\d+)\s+(\d+)\s+(\(?-?\d+\)?)\s+(\(?-?\d+\)?)\s+(\(?-?\d+\)?)\s+(\(?-?\d+\)?)\s+(\(?-?\d+\)?)/g;
+  const v = (t) => Number(t.replace(/[()]/g, ""));
+  return [...text.matchAll(re)].map((m, pos) => ({ pos, x: v(m[3]), y: v(m[4]), r: v(m[5]), rx: v(m[6]), ry: v(m[7]) }));
+}
+
+/** How far apart two keys' 1u cells are (units); negative = they overlap,
+ *  by about that much. Found by sampling each cell's edge against the other. */
+function cellGap(a, b) {
+  const ca = cell(a), cb = cell(b);
+  const pa = sample(ca, 1), pb = sample(cb, 1);
+  const into = Math.max(
+    ...pa.filter((p) => inside(cb, p)).map((p) => edgeDist(cb, p)),
+    ...pb.filter((p) => inside(ca, p)).map((p) => edgeDist(ca, p)),
+    0,
+  );
+  if (into > 0) return -into;
+  return Math.min(...pa.map((p) => edgeDist(cb, p)));
+}
+
+/** The closest two keys of different hands. */
+function closest(keys) {
+  const left = keys.filter((k) => k.pos in COLUMNS.left || THUMBS.left.includes(k.pos));
+  const right = keys.filter((k) => !left.includes(k));
+  const asKey = (k) => ({ ...k, w: 100, h: 100 });
+  let best = { gap: Infinity };
+  for (const a of left) for (const b of right) {
+    const gap = cellGap(asKey(a), asKey(b));
+    if (gap < best.gap) best = { gap, a: a.pos, b: b.pos };
+  }
+  return best;
+}
+
+async function newLayout(photo, dtsiPath, outDir, gap = null) {
+  const text = readFileSync(dtsiPath, "utf8");
+  const old = parseDtsi(text);
+  if (old.length !== 43) throw new Error(`expected 43 keys in ${dtsiPath}, found ${old.length}`);
+  const auto = await withChrome((page) => orangeCaps(page, photo));
+  const next = old.map((k) => ({ ...k }));
+  for (const side of ["left", "right"]) {
+    const f = fitStructure(side, old);
+    const rms = Math.sqrt(f.residuals.reduce((s, r) => s + r.units ** 2, 0) / f.residuals.length);
+    const worst = f.residuals.reduce((m, r) => (r.units > m.units ? r : m));
+    console.log(
+      `${side}: structure fit on ${f.residuals.length} keys: 1u = ${(100 / f.scale).toFixed(1)} px, turned ${f.degrees.toFixed(2)}° ` +
+        `(the plain similarity fit: ${FIT[side].t.degrees.toFixed(2)}°); residual rms ${(rms / 100).toFixed(3)} u, ` +
+        `max ${(worst.units / 100).toFixed(3)} u at ${LEGEND[worst.pos]} (pos ${worst.pos})`,
+    );
+    console.log(`${side}: column  x-drift (u)  stagger old -> new (measured)`);
+    for (const [x, off] of Object.entries(f.offsets)) {
+      const cols = COLUMNS[side];
+      const p = Object.keys(cols).map(Number).find((q) => cols[q][0] === Number(x));
+      const was = old.find((k) => k.pos === p).y - 100 * cols[p][1];
+      console.log(`    x=${String(x).padStart(4)}   ${(f.colX[x] / 100).toFixed(3).padStart(6)}     ${String(was).padStart(4)} -> ${String(Math.round(off)).padStart(4)}  (${off.toFixed(1)})`);
+    }
+    for (const [p, [, row]] of Object.entries(COLUMNS[side])) {
+      const k = next[Number(p)];
+      k.y = Math.round(f.offsets[COLUMNS[side][p][0]]) + 100 * row;
+    }
+    const orange = side === "left" ? auto.filter((b) => b.centre[1] > 300 && b.centre[0] < 400) : [];
+    for (const [i, p] of THUMBS[side].entries()) {
+      const byEye = fromCorners(PHOTO[side].thumbs[p]);
+      const m = orange.length === THUMBS[side].length ? orange[i] : null;
+      const cap = m ? { centre: m.centre, deg: m.deg } : byEye;
+      if (m) {
+        console.log(
+          `    pos ${p}: photo (${m.centre[0].toFixed(1)}, ${m.centre[1].toFixed(1)}) ${m.deg.toFixed(1)}° measured; ` +
+            `by eye (${byEye.centre[0].toFixed(1)}, ${byEye.centre[1].toFixed(1)}) ${byEye.deg.toFixed(1)}° — ` +
+            `off by ${Math.hypot(m.centre[0] - byEye.centre[0], m.centre[1] - byEye.centre[1]).toFixed(1)} px, ${(byEye.deg - m.deg).toFixed(1)}°`,
+        );
+      } else {
+        console.log(`    pos ${p}: photo (${byEye.centre[0].toFixed(1)}, ${byEye.centre[1].toFixed(1)}) ${byEye.deg.toFixed(1)}° by eye`);
+      }
+      const [cx, cy] = f.fwd(cap.centre);
+      const deg = cap.deg + f.degrees;
+      Object.assign(next[p], {
+        x: Math.round(cx - 50), y: Math.round(cy - 50), r: Math.round(deg * 100), rx: Math.round(cx), ry: Math.round(cy),
+      });
+    }
+  }
+  // Both hands down (or up) together so the topmost key sits at y = 0, as
+  // in the old layout: it keeps the numbers non-negative and moves nothing
+  // relative to anything else.
+  const shift = -Math.min(...next.map((k) => k.y));
+  for (const k of next) {
+    k.y += shift;
+    if (k.rx || k.ry) k.ry += shift;
+  }
+  console.log(`both hands moved by ${shift} in y, so the topmost key is at 0`);
+
+  const near = closest(next);
+  console.log(
+    `closest keys of the two hands: pos ${near.a} (${LEGEND[near.a]}) and pos ${near.b} (${LEGEND[near.b]}), ` +
+      (near.gap < 0 ? `overlapping by ${(-near.gap).toFixed(1)} units` : `${near.gap.toFixed(1)} units apart`) +
+      ` (the old layout: ${closest(old).gap.toFixed(1)} apart)`,
+  );
+  if (gap !== null) {
+    const move = Math.ceil(gap - near.gap);
+    for (const k of next) {
+      if (k.pos in COLUMNS.left || THUMBS.left.includes(k.pos)) continue;
+      k.x += move;
+      if (k.rx || k.ry) k.rx += move;
+    }
+    console.log(`--gap ${gap}: the right hand moved by ${move} in x; now ${closest(next).gap.toFixed(1)} units apart`);
+  }
+  const tag = gap === null ? "" : `-gap${gap}`;
+
+  // the block, and a copy of the dtsi with it in
+  const block = dtsiBlock(next);
+  const start = text.indexOf("        keys  //");
+  const end = text.indexOf(";", text.indexOf("&key_physical_attrs", start)) + 1;
+  if (start < 0 || end <= 0) throw new Error("no `keys = ... ;` block found");
+  writeFileSync(join(outDir, `roba-keys-new${tag}.dtsi`), block + "\n");
+  writeFileSync(join(outDir, `roBa-new${tag}.dtsi`), text.slice(0, start) + block + text.slice(end));
+  console.log(`wrote ${join(outDir, `roba-keys-new${tag}.dtsi`)}\nwrote ${join(outDir, `roBa-new${tag}.dtsi`)}`);
+  console.log("pos  key         x     y     rot    rx    ry   (old -> new; only what changed)");
+  for (const k of next) {
+    const o = old[k.pos];
+    const f = (n) => ["x", "y", "r", "rx", "ry"].map((a) => (o[a] === k[a] ? "" : `${a} ${o[a]}->${k[a]}`)).filter(Boolean).join("  ");
+    const ch = f();
+    if (ch) console.log(`${String(k.pos).padStart(3)}  ${String(LEGEND[k.pos]).padEnd(10)}  ${ch}`);
+  }
+  // sanity: the new block parses back to the same keys
+  const back = parseDtsi(block);
+  if (JSON.stringify(back) !== JSON.stringify(next)) throw new Error("the written block does not parse back to the new layout");
+}
+
 const [mode, ...args] = process.argv.slice(2);
 if (mode === "fit") {
   report();
@@ -497,6 +841,10 @@ if (mode === "fit") {
   const [photo, out, x, y, w, h, scale] = args;
   if (!h) throw new Error("usage: view <photo> <out.png> <x> <y> <w> <h> [scale]");
   await view(photo, out, Number(x), Number(y), Number(w), Number(h), scale);
+} else if (mode === "layout") {
+  const [photo, dtsi, outDir, flag, value] = args;
+  if (!outDir) throw new Error("usage: layout <photo> <roBa.dtsi> <out-dir> [--gap <units>]");
+  await newLayout(photo, dtsi, outDir, flag === "--gap" ? Number(value) : null);
 } else if (mode === "overlay") {
   const [url, photo, outDir] = args;
   if (!outDir) throw new Error("usage: overlay <demo-url> <photo> <out-dir>");

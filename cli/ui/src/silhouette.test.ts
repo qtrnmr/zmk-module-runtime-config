@@ -3,19 +3,29 @@ import fixture from "../demo/roba.json";
 import { decorFor } from "./decor";
 import { corners, toBoxes, UNIT, type KeyBox } from "./geometry";
 import { contains, silhouettes, type Pt } from "./silhouette";
+import { ROBA_V1_KEYS } from "./silhouette.fixture";
 
-// The real roBa: its 43 keys as the firmware reports them, and its trackball.
-// The first block runs the generator on them (as for any layout without a
-// traced case); the second uses the case traced from a photo (decor.outline).
+// The real roBa: its 43 keys as the demo fixture has them (the layout
+// measured off the photo), its trackball and its traced case (decor.ts).
 const layout = fixture.state.layout;
 const boxes = toBoxes(layout.keys);
 const decor = decorFor(layout)!;
 const tb = decor.trackball!;
 const ball = { cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT };
-const { outlines, split } = silhouettes(boxes, [ball]);
-const [left, right] = outlines;
 const key = (pos: number) => boxes.find((b) => b.pos === pos)!;
 const centreX = (b: KeyBox) => corners(b).reduce((s, [x]) => s + x, 0) / 4;
+
+// The generator is tried on a known split board instead: the roBa as its
+// layout was before (thumbs fanned, the halves a clear gap apart), with the
+// trackball where it was drawn then.
+const v1 = toBoxes(ROBA_V1_KEYS);
+const v1Ball = { cx: 938 * UNIT, cy: 392 * UNIT, r: 48 * UNIT };
+const { outlines, split } = silhouettes(v1, [v1Ball]);
+const [left, right] = outlines;
+const v1Key = (pos: number) => v1.find((b) => b.pos === pos)!;
+
+/** A key's 1u cell grown (or, with m < 0, shrunk) by m px, as a polygon. */
+const cell = (b: KeyBox, m = 0): Pt[] => corners({ ...b, x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
 
 /** The y of the outline's top edge (its first crossing from above) at x. */
 function topAt(poly: Pt[], x: number): number {
@@ -43,14 +53,14 @@ function leftAt(poly: Pt[], y: number): number {
   return l;
 }
 
-describe("a generated case outline (the roBa's keys, no traced case)", () => {
+describe("a generated case outline (the roBa's earlier layout, no traced case)", () => {
   it("is one outline per half", () => {
     expect(outlines).toHaveLength(2);
     expect(split).not.toBeNull();
   });
 
   it("holds every key of its half, rotated thumb keys included", () => {
-    for (const b of boxes) {
+    for (const b of v1) {
       const half = centreX(b) < split! ? left : right;
       for (const c of corners(b)) expect(contains(half, c), `key ${b.pos} corner ${c}`).toBe(true);
     }
@@ -64,14 +74,14 @@ describe("a generated case outline (the roBa's keys, no traced case)", () => {
   it("takes the trackball in", () => {
     for (let k = 0; k < 24; k++) {
       const a = (k / 24) * 2 * Math.PI;
-      const p: Pt = [ball.cx + ball.r * Math.cos(a), ball.cy + ball.r * Math.sin(a)];
+      const p: Pt = [v1Ball.cx + v1Ball.r * Math.cos(a), v1Ball.cy + v1Ball.r * Math.sin(a)];
       expect(contains(right, p), `trackball edge ${a.toFixed(2)}`).toBe(true);
     }
   });
 
   it("steps along the column stagger at the top (I highest, P lower)", () => {
-    const i = key(7); // I, the right hand's highest column (y = 0)
-    const p = key(9); // P, 37 units lower
+    const i = v1Key(7); // I, the right hand's highest column (y = 0)
+    const p = v1Key(9); // P, 37 units lower
     const dropped = topAt(right, p.x + p.w / 2) - topAt(right, i.x + i.w / 2);
     expect(dropped).toBeGreaterThan(37 * UNIT * 0.7);
   });
@@ -80,14 +90,14 @@ describe("a generated case outline (the roBa's keys, no traced case)", () => {
     // Y sits 113 units above '-'. Next to Y, the case over '-' has to stay
     // near '-' (margin plus a small fillet); a closing that is too round
     // would drag it up the side of Y.
-    const minus = key(16);
+    const minus = v1Key(16);
     const top = topAt(right, minus.x + minus.w - 10);
     expect(minus.y - top).toBeLessThan(24);
   });
 
   it("runs straight down the inner column (- over ;)", () => {
-    const minus = key(16);
-    const semi = key(28);
+    const minus = v1Key(16);
+    const semi = v1Key(28);
     const a = leftAt(right, minus.y + minus.h / 2);
     const b = leftAt(right, semi.y + semi.h / 2);
     expect(Math.abs(a - b)).toBeLessThan(1);
@@ -96,14 +106,14 @@ describe("a generated case outline (the roBa's keys, no traced case)", () => {
   });
 
   it("keeps the notch where the thumb keys stick out below the inner column", () => {
-    const semi = key(28);
+    const semi = v1Key(28);
     const notch: Pt = [semi.x - 20, semi.y + semi.h + 12];
     expect(contains(right, notch)).toBe(false);
   });
 
   it("closes the bay between the trackball and the last column", () => {
-    const del = key(42);
-    const bay: Pt = [(ball.cx + ball.r + del.x) / 2, del.y + del.h / 2];
+    const del = v1Key(42);
+    const bay: Pt = [(v1Ball.cx + v1Ball.r + del.x) / 2, del.y + del.h / 2];
     expect(contains(right, bay)).toBe(true);
   });
 });
@@ -119,9 +129,9 @@ describe("the roBa's traced case", () => {
   });
 
   it("holds every key the firmware places, even where the real case is smaller", () => {
-    // the firmware's thumb keys turn 10-20°, the real ones barely; its P and
-    // Q columns sit higher than the real stagger: those cells stick out of
-    // the traced case, and the outline still has to hold them
+    // a key's 1u cell is a little wider than its cap, and the real case is
+    // tight in places (the outer columns, the last thumb key): the outline
+    // joins those cells in
     for (const b of boxes) {
       const half = centreX(b) < real.split! ? l : r;
       for (const c of corners(b)) expect(contains(half, c), `key ${b.pos} corner ${c}`).toBe(true);
@@ -135,9 +145,28 @@ describe("the roBa's traced case", () => {
     }
   });
 
-  it("meets the other half without overlapping it", () => {
-    for (const p of l) expect(contains(r, p), `left ${p}`).toBe(false);
-    for (const p of r) expect(contains(l, p), `right ${p}`).toBe(false);
+  it("meets the other half without overlapping it, but where the layout's own keys do", () => {
+    // pos 39 and pos 40, measured off the photo with each hand's columns
+    // kept where they were, touch corners by a few units: there both cases
+    // hold their key, and nowhere else may they overlap
+    const lefts = boxes.filter((b) => centreX(b) < real.split!);
+    const rights = boxes.filter((b) => centreX(b) >= real.split!);
+    const inBoth = (p: Pt) =>
+      lefts.some((b) => contains(cell(b, 4), p)) && rights.some((b) => contains(cell(b, 4), p));
+    for (const p of l) if (contains(r, p)) expect(inBoth(p), `left ${p}`).toBe(true);
+    for (const p of r) if (contains(l, p)) expect(inBoth(p), `right ${p}`).toBe(true);
+  });
+
+  it("has the thumb keys on the real case (within 0.1 u)", () => {
+    // the layout measured off the photo puts the five thumb keys where the
+    // real ones are: each 1u cell, less 0.1 u all round, lies inside the
+    // traced case (the old layout had pos 39 out by 0.17 u)
+    const real0 = decor.outline!.map((poly) => poly.map(([x, y]): Pt => [x * UNIT, y * UNIT]));
+    for (const pos of [37, 38, 39, 40, 41]) {
+      const b = key(pos);
+      const half = centreX(b) < real.split! ? real0[0] : real0[1];
+      for (const c of cell(b, -10 * UNIT)) expect(contains(half, c), `pos ${pos} corner ${c}`).toBe(true);
+    }
   });
 
   it("has the controller's flat hump over the left hand's encoder column", () => {

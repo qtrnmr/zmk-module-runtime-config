@@ -1,0 +1,53 @@
+/**
+ * The roBa layout as roBa.dtsi had it before it was measured off the real
+ * board (thumb keys fanned 10° / 20° and turned about a corner, the halves a
+ * clear gap apart): a known split board for the generated-outline tests,
+ * which must not follow the demo fixture as it changes.
+ */
+import type { LayoutKey } from "./types";
+
+export const ROBA_V1_KEYS: LayoutKey[] = [
+  { pos: 0, x: 0, y: 37, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 1, x: 100, y: 12, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 2, x: 200, y: 0, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 3, x: 300, y: 12, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 4, x: 400, y: 24, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 5, x: 800, y: 24, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 6, x: 900, y: 12, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 7, x: 1000, y: 0, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 8, x: 1100, y: 12, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 9, x: 1200, y: 37, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 10, x: 0, y: 137, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 11, x: 100, y: 112, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 12, x: 200, y: 100, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 13, x: 300, y: 112, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 14, x: 400, y: 124, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 15, x: 500, y: 137, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 16, x: 700, y: 137, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 17, x: 800, y: 124, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 18, x: 900, y: 112, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 19, x: 1000, y: 100, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 20, x: 1100, y: 112, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 21, x: 1200, y: 137, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 22, x: 0, y: 237, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 23, x: 100, y: 212, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 24, x: 200, y: 200, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 25, x: 300, y: 212, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 26, x: 400, y: 224, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 27, x: 500, y: 237, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 28, x: 700, y: 237, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 29, x: 800, y: 224, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 30, x: 900, y: 212, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 31, x: 1000, y: 200, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 32, x: 1100, y: 212, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 33, x: 1200, y: 237, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 34, x: 0, y: 337, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 35, x: 100, y: 312, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 36, x: 200, y: 300, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 37, x: 325, y: 337, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+  { pos: 38, x: 437, y: 350, w: 100, h: 100, r: 1000, rx: 437, ry: 350 },
+  { pos: 39, x: 550, y: 387, w: 100, h: 100, r: 2000, rx: 550, ry: 387 },
+  { pos: 40, x: 650, y: 387, w: 100, h: 100, r: -2000, rx: 750, ry: 387 },
+  { pos: 41, x: 763, y: 350, w: 100, h: 100, r: -1000, rx: 863, ry: 350 },
+  { pos: 42, x: 1200, y: 337, w: 100, h: 100, r: 0, rx: 0, ry: 0 },
+];

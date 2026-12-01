@@ -94,15 +94,63 @@ export function splitHalves(
   };
 }
 
+/** Which traced polygon a point belongs to: the one it is inside, else the
+ *  one whose edge is nearest. */
+function nearestOf(polys: Pt[][], p: Pt): number {
+  const inside = polys.findIndex((poly) => contains(poly, p));
+  if (inside >= 0) return inside;
+  let best = 0;
+  let bestD = Infinity;
+  polys.forEach((poly, i) => {
+    for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+      const [x1, y1] = poly[b];
+      const [x2, y2] = poly[a];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const t = Math.max(0, Math.min(1, ((p[0] - x1) * dx + (p[1] - y1) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(p[0] - x1 - t * dx, p[1] - y1 - t * dy);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+  });
+  return best;
+}
+
 /** One closed outline per half (see the module comment), plus the split.
- *  `traced`: the real case, one polygon per half in px, when it is known; a
- *  half takes the traced polygon whose middle lies on its side. */
+ *  `traced`: the real case, one polygon per half in px, when it is known.
+ *  Then the halves are the traced polygons — a key belongs to the one its
+ *  centre is in (or nearest) — rather than a guess from the gap between the
+ *  keys, which the firmware's layout need not leave (two thumb keys can
+ *  overlap at a corner). `split` is the x between the first two polygons. */
 export function silhouettes(
   boxes: KeyBox[],
   extra: Circle[] = [],
   shape: CaseShape = CASE,
   traced?: Pt[][],
 ): { outlines: Pt[][]; split: number | null } {
+  if (traced && traced.length > 1) {
+    const centre = (b: KeyBox): Pt => {
+      const cs = corners(b);
+      return [cs.reduce((s, [x]) => s + x, 0) / 4, cs.reduce((s, [, y]) => s + y, 0) / 4];
+    };
+    const owner = boxes.map((b) => nearestOf(traced, centre(b)));
+    const discOwner = extra.map((c) => nearestOf(traced, [c.cx, c.cy]));
+    const xs = traced.map((poly) => poly.map(([x]) => x));
+    return {
+      outlines: traced.map((poly, i) =>
+        fromTraced(
+          poly,
+          boxes.filter((_, k) => owner[k] === i),
+          extra.filter((_, k) => discOwner[k] === i),
+          boxes.filter((_, k) => owner[k] !== i),
+          shape.seam,
+        ),
+      ),
+      split: (Math.max(...xs[0]) + Math.min(...xs[1])) / 2,
+    };
+  }
   const { halves, split } = splitHalves(boxes, extra);
   const side = (poly: Pt[]) => {
     const x = poly.reduce((s, [px]) => s + px, 0) / poly.length;
@@ -228,7 +276,9 @@ function distanceTo(keys: KeyBox[], discs: Circle[]): (p: Pt) => number {
 
 /** Give way to the other half: raise `field` wherever a point is not nearer
  *  our keys than theirs (half the difference of the two distances is how far
- *  past the line between them it lies), less half the seam on each side. */
+ *  past the line between them it lies), less half the seam on each side —
+ *  except within `keep` px of our own keys, which stay on our case even where
+ *  the layout has one overlap a key of the other half. */
 function giveWay(
   field: Float32Array,
   g: { W: number; H: number; at: (i: number, j: number) => Pt },
@@ -236,6 +286,7 @@ function giveWay(
   circles: Circle[],
   others: KeyBox[],
   seam: number,
+  keep = 0,
 ) {
   if (!others.length) return;
   const toOurs = distanceTo(ours, circles);
@@ -244,7 +295,9 @@ function giveWay(
     for (let i = 0; i < g.W; i++) {
       const k = j * g.W + i;
       const p = g.at(i, j);
-      const past = (toOurs(p) - toTheirs(p)) / 2 + seam / 2;
+      const ours = toOurs(p);
+      if (ours <= keep) continue;
+      const past = (ours - toTheirs(p)) / 2 + seam / 2;
       if (past > field[k]) field[k] = past;
     }
   }
@@ -272,7 +325,7 @@ function fromTraced(real: Pt[], boxes: KeyBox[], circles: Circle[], others: KeyB
   const toCore = edt(core, g.W, g.H);
   const field = new Float32Array(g.W * g.H);
   for (let k = 0; k < field.length; k++) field[k] = toCore[k] * cell - round;
-  giveWay(field, g, boxes, circles, others, seam);
+  giveWay(field, g, boxes, circles, others, seam, pad);
   return trace(field, g);
 }
 
