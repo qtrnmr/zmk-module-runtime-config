@@ -79,7 +79,10 @@ a scrolling log of the last 30 events. Because the data comes from the keyboard 
 keys that send no HID at all — a `&mo` hold, a `&lt` hold, a BT key — show up too, and so does an
 encoder turn (`↻ Vol-`). The mode is read-only: it only flips a RAM flag on the device, and editing
 stays possible while it runs. It needs firmware built with `CONFIG_ZMK_RUNTIME_MONITOR`; older
-firmware answers with a toast saying so.
+firmware answers with a toast saying so. The monitor behind 練習モード and the 小窓 stops when the
+server does: Ctrl-C, `kill` or closing the terminal switches it off before the port closes, and
+the next start switches it off again in case a run died without doing so. The firmware also stops
+it by itself once the port is closed or nothing reads it.
 
 A feature whose custom RPC subsystem the keyboard does not ship says so instead of showing a form.
 Counts that are fixed at build time — macro slots, hold-tap and conditional-layer slots, combo

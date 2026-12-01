@@ -142,6 +142,24 @@ class DeviceSession:
         ser.set_monitor_index(index)
         return True
 
+    def monitor_off(self) -> bool:
+        """Send zmk__monitor `disable`, whoever left the stream on.
+
+        For `zmkrt ui` starting and exiting, not for the pages: a previous run
+        that died with 練習モード open left the flag on, and at exit the open
+        pages never send their own disable (their threads die with the process).
+        False when this firmware has no zmk__monitor. I/O errors propagate."""
+        with self:
+            if self._monitor_index is False:
+                return False
+            client = self.monitor_client()
+            try:
+                client.resolve_index()
+            except RuntimeError:  # built without CONFIG_ZMK_RUNTIME_MONITOR
+                return False
+            client.disable()
+            return True
+
     def behaviors(self) -> list[dict]:
         if self._behaviors is None:
             n = self.native()

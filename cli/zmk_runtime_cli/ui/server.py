@@ -6,6 +6,7 @@ import mimetypes
 import queue
 import re
 import select
+import signal
 import socket
 import threading
 import time
@@ -808,10 +809,42 @@ def make_server(session, host: str, http_port: int, static_dir: Path) -> Threadi
     return httpd
 
 
+#: Signals that end `zmkrt ui` the way Ctrl-C (SIGINT) does: SIGTERM (`kill`)
+#: and SIGHUP (the terminal was closed). Left at their default they end the
+#: process at once, and the `finally` in serve() never runs.
+EXIT_SIGNALS = tuple(
+    s for s in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None))
+    if s is not None)
+
+
+def _exit_like_ctrl_c(_signum, _frame):
+    raise KeyboardInterrupt
+
+
+def _monitor_off(session, when: str) -> None:
+    """Switch the keyboard's monitor (練習モード / 小窓) off; never stop the
+    server over it.
+
+    At start: a previous run that died with a page open left it on. At exit:
+    the open pages never send their own disable (their threads die with the
+    process), and a keyboard on older firmware that keeps streaming to a
+    closed port stops taking keys. A failure is one line on stdout, and even
+    that print may fail once the terminal is gone (SIGHUP)."""
+    try:
+        session.monitor_off()
+    except Exception as e:  # noqa: BLE001
+        try:
+            print(f"[ui] could not switch the keyboard's monitor off at {when}: "
+                  f"{type(e).__name__}: {e}", flush=True)
+        except OSError:
+            pass
+
+
 def serve(port: str | None = None, http_port: int = 8760, open_browser: bool = True) -> None:
     session = DeviceSession(port)
     with session:
         info = _snapshot(session)               # spec 7: auto snapshot at start
+    _monitor_off(session, "start")
     append_backup({"op": "ui_start", **info})
     print(f"[ui] serial={session.port_name} snapshot={info['path']}")
     httpd = make_server(session, "127.0.0.1", http_port, STATIC_DIR)
@@ -820,10 +853,14 @@ def serve(port: str | None = None, http_port: int = 8760, open_browser: bool = T
           "other zmkrt commands cannot use the port meanwhile)", flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    previous = {sig: signal.signal(sig, _exit_like_ctrl_c) for sig in EXIT_SIGNALS}
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        _monitor_off(session, "exit")           # while the port is still open
         httpd.server_close()
         session.close()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
