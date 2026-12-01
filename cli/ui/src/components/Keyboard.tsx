@@ -114,6 +114,10 @@ function fitTap(text: string): string {
 
 /** Widest a hold badge may be: a 1u cap is 54px, less a 3px margin each side. */
 const BADGE_MAX = 46;
+/** The hold badge's top-left corner, from the cap's centre. The violet
+ *  "enters this layer" bar lines up with it (same left edge, just above). */
+const BADGE_LEFT = -24;
+const BADGE_TOP = -22;
 
 /**
  * What the key does when held — Ctrl, Shift, a layer name — as a small badge
@@ -125,7 +129,7 @@ function HoldBadge({ text }: { text: string }) {
   const natural = text.length * 5 + 7;
   const w = Math.min(BADGE_MAX, natural);
   return (
-    <g transform="translate(-24 -22)">
+    <g transform={`translate(${BADGE_LEFT} ${BADGE_TOP})`}>
       <rect width={w} height={11} rx={3} className="cap-badge" />
       <text
         x={w / 2}
@@ -594,13 +598,16 @@ export default function Keyboard({
                 // Deliberately not the selection's frame: this key is not the
                 // one you are looking at, it is the one you would hold to be
                 // here — so it gets its own colour along the top edge.
+                // Lined up with the hold badge: same left edge, centred on the
+                // cap, 1.5px above the badge. Drawn from the cap's edge instead,
+                // it sat 1px off the badge and touched it.
                 <g pointerEvents="none">
                   <rect
-                    x={b.x + G + 4}
-                    y={b.y + G + 1.5}
-                    width={b.w - 2 * G - 8}
-                    height={3}
-                    rx={1.5}
+                    x={b.x + b.w / 2 + BADGE_LEFT}
+                    y={b.y + b.h / 2 + BADGE_TOP - 1.5 - 2}
+                    width={-2 * BADGE_LEFT}
+                    height={2}
+                    rx={1}
                     className="fill-violet-400"
                   />
                   {/* Bottom-left, not under the bar: the top of a cap already
