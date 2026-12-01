@@ -24,6 +24,13 @@
  *      cases meet along the line between them instead of overlapping.
  * What it does not know: anything the layout does not say. A case that is
  * not shaped by its keys (a wide bezel, a USB bump) is not drawn.
+ *
+ * Where the real case is known — traced from a photo, in decor.ts — that
+ * replaces steps 1-4: the traced outline, joined with every key's plain 1u
+ * cell (rotated) and the trackball, so whatever the firmware's layout puts
+ * outside the real case still sits on it; then only the outer corners those
+ * cells add are rounded, and step 5 as above. Nothing is closed or bridged:
+ * that would bring back the generated shape.
  */
 import { bounds, corners, type KeyBox } from "./geometry";
 
@@ -51,6 +58,11 @@ export interface CaseShape {
 }
 
 export const CASE: CaseShape = { margin: 7, close: 12, span: 150, round: 8, cell: 2, seam: 2 };
+
+/** For a traced case, in px: how far the joined key cells and trackball are
+ *  grown (so they sit inside, not on, the line), the radius their outer
+ *  corners get, and the raster's resolution. */
+export const TRACED = { pad: 3, round: 3, cell: 1 };
 
 /** The halves of a split board — or the whole board, when it is one piece.
  *  Split means: no key crosses the vertical line through the middle, and the
@@ -82,17 +94,28 @@ export function splitHalves(
   };
 }
 
-/** One closed outline per half (see the module comment), plus the split. */
+/** One closed outline per half (see the module comment), plus the split.
+ *  `traced`: the real case, one polygon per half in px, when it is known; a
+ *  half takes the traced polygon whose middle lies on its side. */
 export function silhouettes(
   boxes: KeyBox[],
   extra: Circle[] = [],
   shape: CaseShape = CASE,
+  traced?: Pt[][],
 ): { outlines: Pt[][]; split: number | null } {
   const { halves, split } = splitHalves(boxes, extra);
+  const side = (poly: Pt[]) => {
+    const x = poly.reduce((s, [px]) => s + px, 0) / poly.length;
+    return split === null ? 0 : x < split ? 0 : 1;
+  };
   return {
-    outlines: halves.map((h, i) =>
-      outline(h.boxes, h.circles, halves.length > 1 ? halves[1 - i].boxes : [], shape),
-    ),
+    outlines: halves.map((h, i) => {
+      const others = halves.length > 1 ? halves[1 - i].boxes : [];
+      const real = traced?.find((poly) => side(poly) === i);
+      return real
+        ? fromTraced(real, h.boxes, h.circles, others, shape.seam)
+        : outline(h.boxes, h.circles, others, shape);
+    }),
     split,
   };
 }
@@ -115,8 +138,8 @@ export function pathData(poly: Pt[]): string {
 
 // ---- the raster --------------------------------------------------------------
 
-function outline(boxes: KeyBox[], circles: Circle[], others: KeyBox[], s: CaseShape): Pt[] {
-  const { cell } = s;
+/** The grid a half is drawn on: `pad` px around everything in it. */
+function grid(boxes: KeyBox[], circles: Circle[], extraPts: Pt[], cell: number, pad: number) {
   let { minX, minY, maxX, maxY } = bounds(boxes);
   for (const c of circles) {
     minX = Math.min(minX, c.cx - c.r);
@@ -124,48 +147,142 @@ function outline(boxes: KeyBox[], circles: Circle[], others: KeyBox[], s: CaseSh
     maxX = Math.max(maxX, c.cx + c.r);
     maxY = Math.max(maxY, c.cy + c.r);
   }
-  const pad = s.margin + s.close + s.round + 4 * cell;
+  for (const [x, y] of extraPts) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
   const x0 = minX - pad;
   const y0 = minY - pad;
   const W = Math.ceil((maxX - minX + 2 * pad) / cell);
   const H = Math.ceil((maxY - minY + 2 * pad) / cell);
   const at = (i: number, j: number): Pt => [x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell];
+  return { W, H, at };
+}
 
-  // 1. paint: each key cell grown by the margin (in its own, rotated frame)
-  const paint = (keys: KeyBox[], m: number, discs: Circle[]): Uint8Array => {
-    const frames = keys.map((b) => {
-      const a = (-b.deg * Math.PI) / 180;
-      return { b, cos: Math.cos(a), sin: Math.sin(a) };
-    });
-    const out = new Uint8Array(W * H);
-    for (let j = 0; j < H; j++) {
-      for (let i = 0; i < W; i++) {
-        const [px, py] = at(i, j);
-        let hit = false;
-        for (const { b, cos, sin } of frames) {
-          const dx = px - b.cx;
-          const dy = py - b.cy;
-          const lx = b.cx + dx * cos - dy * sin;
-          const ly = b.cy + dx * sin + dy * cos;
-          if (lx >= b.x - m && lx <= b.x + b.w + m && ly >= b.y - m && ly <= b.y + b.h + m) {
+/** Every key cell grown by `m` (in its own, rotated frame), and every circle. */
+function paintKeys(
+  g: { W: number; H: number; at: (i: number, j: number) => Pt },
+  keys: KeyBox[],
+  m: number,
+  discs: Circle[],
+): Uint8Array {
+  const { W, H, at } = g;
+  const frames = keys.map((b) => {
+    const a = (-b.deg * Math.PI) / 180;
+    return { b, cos: Math.cos(a), sin: Math.sin(a) };
+  });
+  const out = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const [px, py] = at(i, j);
+      let hit = false;
+      for (const { b, cos, sin } of frames) {
+        const dx = px - b.cx;
+        const dy = py - b.cy;
+        const lx = b.cx + dx * cos - dy * sin;
+        const ly = b.cy + dx * sin + dy * cos;
+        if (lx >= b.x - m && lx <= b.x + b.w + m && ly >= b.y - m && ly <= b.y + b.h + m) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        for (const c of discs) {
+          if (Math.hypot(px - c.cx, py - c.cy) <= c.r + m) {
             hit = true;
             break;
           }
         }
-        if (!hit) {
-          for (const c of discs) {
-            if (Math.hypot(px - c.cx, py - c.cy) <= c.r + m) {
-              hit = true;
-              break;
-            }
-          }
-        }
-        out[j * W + i] = hit ? 1 : 0;
       }
+      out[j * W + i] = hit ? 1 : 0;
     }
-    return out;
+  }
+  return out;
+}
+
+/** Distance (px) from `p` to the nearest of `keys` (their 1u cells, rotated)
+ *  and `discs`; 0 inside one. Worked out, not rastered, so keys anywhere —
+ *  far outside the grid being drawn — still count. */
+function distanceTo(keys: KeyBox[], discs: Circle[]): (p: Pt) => number {
+  const frames = keys.map((b) => {
+    const a = (-b.deg * Math.PI) / 180;
+    return { b, cos: Math.cos(a), sin: Math.sin(a) };
+  });
+  return ([px, py]) => {
+    let best = Infinity;
+    for (const { b, cos, sin } of frames) {
+      const dx = px - b.cx;
+      const dy = py - b.cy;
+      const lx = b.cx + dx * cos - dy * sin;
+      const ly = b.cy + dx * sin + dy * cos;
+      const ox = Math.max(b.x - lx, 0, lx - (b.x + b.w));
+      const oy = Math.max(b.y - ly, 0, ly - (b.y + b.h));
+      best = Math.min(best, Math.hypot(ox, oy));
+    }
+    for (const c of discs) best = Math.min(best, Math.max(0, Math.hypot(px - c.cx, py - c.cy) - c.r));
+    return best;
   };
-  const mask = paint(boxes, s.margin, circles);
+}
+
+/** Give way to the other half: raise `field` wherever a point is not nearer
+ *  our keys than theirs (half the difference of the two distances is how far
+ *  past the line between them it lies), less half the seam on each side. */
+function giveWay(
+  field: Float32Array,
+  g: { W: number; H: number; at: (i: number, j: number) => Pt },
+  ours: KeyBox[],
+  circles: Circle[],
+  others: KeyBox[],
+  seam: number,
+) {
+  if (!others.length) return;
+  const toOurs = distanceTo(ours, circles);
+  const toTheirs = distanceTo(others, []);
+  for (let j = 0; j < g.H; j++) {
+    for (let i = 0; i < g.W; i++) {
+      const k = j * g.W + i;
+      const p = g.at(i, j);
+      const past = (toOurs(p) - toTheirs(p)) / 2 + seam / 2;
+      if (past > field[k]) field[k] = past;
+    }
+  }
+}
+
+/** The biggest loop where `field` crosses zero; anything else would be a hole. */
+function trace(field: Float32Array, g: { W: number; H: number; at: (i: number, j: number) => Pt }): Pt[] {
+  const loops = march(field, g.W, g.H, g.at);
+  return loops.reduce((best, l) => (Math.abs(area(l)) > Math.abs(area(best)) ? l : best), loops[0] ?? []);
+}
+
+/** The real case (traced) ∪ every key cell ∪ the circles, outer corners of the
+ *  cells rounded, then the seam with the other half. */
+function fromTraced(real: Pt[], boxes: KeyBox[], circles: Circle[], others: KeyBox[], seam: number): Pt[] {
+  const { pad, round, cell } = TRACED;
+  const g = grid(boxes, circles, real, cell, pad + round + 4 * cell);
+  const mask = paintKeys(g, boxes, pad, circles);
+  for (let j = 0; j < g.H; j++) {
+    for (let i = 0; i < g.W; i++) {
+      if (!mask[j * g.W + i] && contains(real, g.at(i, j))) mask[j * g.W + i] = 1;
+    }
+  }
+  // open by `round`: shrink, then the distance to what is left, less `round`
+  const core = threshold(edt(invert(mask), g.W, g.H), (d) => d * cell > round);
+  const toCore = edt(core, g.W, g.H);
+  const field = new Float32Array(g.W * g.H);
+  for (let k = 0; k < field.length; k++) field[k] = toCore[k] * cell - round;
+  giveWay(field, g, boxes, circles, others, seam);
+  return trace(field, g);
+}
+
+function outline(boxes: KeyBox[], circles: Circle[], others: KeyBox[], s: CaseShape): Pt[] {
+  const { cell } = s;
+  const g = grid(boxes, circles, [], cell, s.margin + s.close + s.round + 4 * cell);
+  const { W, H } = g;
+
+  // 1. paint: each key cell grown by the margin (in its own, rotated frame)
+  const mask = paintKeys(g, boxes, s.margin, circles);
 
   // 2. close: grow, then shrink
   const grown = threshold(edt(mask, W, H), (d) => d * cell <= s.close);
@@ -191,21 +308,9 @@ function outline(boxes: KeyBox[], circles: Circle[], others: KeyBox[], s: CaseSh
   const field = new Float32Array(W * H);
   for (let k = 0; k < field.length; k++) field[k] = toCore[k] * cell - s.round;
 
-  // 5. give way to the other half: keep what is nearer our keys than theirs
-  //    (half the difference of the two distances is how far past the line
-  //    between them a point lies), less half the seam on each side
-  if (others.length) {
-    const ours = edt(paint(boxes, 0, circles), W, H);
-    const theirs = edt(paint(others, 0, []), W, H);
-    for (let k = 0; k < field.length; k++) {
-      const past = ((ours[k] - theirs[k]) * cell) / 2 + s.seam / 2;
-      if (past > field[k]) field[k] = past;
-    }
-  }
-
-  const loops = march(field, W, H, at);
-  // the outline is the biggest loop; anything else would be a hole
-  return loops.reduce((best, l) => (Math.abs(area(l)) > Math.abs(area(best)) ? l : best), loops[0] ?? []);
+  // 5. give way to the other half
+  giveWay(field, g, boxes, circles, others, s.seam);
+  return trace(field, g);
 }
 
 function invert(m: Uint8Array): Uint8Array {

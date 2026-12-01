@@ -29,7 +29,8 @@ export default function MiniBoard({
 }) {
   const boxes = useMemo(() => toBoxes(layout.keys), [layout.keys]);
   const byId = useMemo(() => new Map(behaviors.map((b) => [b.id, b])), [behaviors]);
-  const tb = decorFor(layout)?.trackball;
+  const decor = decorFor(layout);
+  const tb = decor?.trackball;
   const extra = useMemo(
     () => (tb ? [{ cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT }] : []),
     [tb],
@@ -47,7 +48,7 @@ export default function MiniBoard({
 
   return (
     <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="h-full w-full">
-      <Plates boxes={boxes} extra={extra} />
+      <Plates boxes={boxes} extra={extra} traced={decor?.outline} />
       {extra.map((c, i) => (
         <circle key={i} cx={c.cx} cy={c.cy} r={c.r} className="cap-dim" strokeWidth={1} />
       ))}

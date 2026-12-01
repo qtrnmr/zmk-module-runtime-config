@@ -1,3 +1,5 @@
+import { ROBA_CASE } from "./caseOutline";
+
 /** Non-key items drawn on the board, in layout units (1/100 key). Keyed by
  *  `<layout name>:<key count>` because the device only reports those two —
  *  there is no RPC that says where the encoder or the trackball sits. */
@@ -12,6 +14,10 @@ export interface Decor {
    *  a layer is a runtime edit, so a stale note disappears instead of landing
    *  on whatever layer inherited the index. */
   layerNotes?: Record<string, string>;
+  /** The real case, one polygon per half, when it has been traced from a
+   *  photo (demo/trace-case.mjs). Without it the case is generated from the
+   *  key positions (silhouette.ts). */
+  outline?: [number, number][][];
 }
 
 export const DECOR: Record<string, Decor> = {
@@ -22,6 +28,7 @@ export const DECOR: Record<string, Decor> = {
   "Default:43": {
     encoders: [{ sensor: 0, pos: 15 }],
     trackball: { cx: 938, cy: 392, r: 48 },
+    outline: ROBA_CASE,
     layerNotes: {
       MOUSE: "トラックボールを動かすと自動で入る (automouse-layer、ファーム固定)",
       SCROLL: "SCROLL は , の長押し中にトラックボールがスクロールになる層 (scroll-layers、ファーム固定)",

@@ -205,8 +205,26 @@ function TipBehavior({ name }: { name?: string }) {
  * in; on a split board the two cases meet along the line between their
  * nearest keys instead of overlapping.
  */
-export function Plates({ boxes, extra }: { boxes: KeyBox[]; extra: Circle[] }) {
-  const { outlines } = useMemo(() => silhouettes(boxes, extra), [boxes, extra]);
+export function Plates({
+  boxes,
+  extra,
+  traced,
+}: {
+  boxes: KeyBox[];
+  extra: Circle[];
+  /** The real case (decor.outline), in layout units, when it is known. */
+  traced?: [number, number][][];
+}) {
+  const { outlines } = useMemo(
+    () =>
+      silhouettes(
+        boxes,
+        extra,
+        undefined,
+        traced?.map((poly) => poly.map(([x, y]): [number, number] => [x * UNIT, y * UNIT])),
+      ),
+    [boxes, extra, traced],
+  );
   return (
     <g pointerEvents="none">
       {outlines.map((o, i) => (
@@ -413,7 +431,7 @@ export default function Keyboard({
           </filter>
         </defs>
 
-        <Plates boxes={boxes} extra={ball} />
+        <Plates boxes={boxes} extra={ball} traced={decor?.outline} />
 
         {boxes.map((b) => {
           const binding: Binding | undefined = layer.bindings[b.pos];

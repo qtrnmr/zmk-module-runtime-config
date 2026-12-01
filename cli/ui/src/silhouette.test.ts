@@ -5,9 +5,12 @@ import { corners, toBoxes, UNIT, type KeyBox } from "./geometry";
 import { contains, silhouettes, type Pt } from "./silhouette";
 
 // The real roBa: its 43 keys as the firmware reports them, and its trackball.
+// The first block runs the generator on them (as for any layout without a
+// traced case); the second uses the case traced from a photo (decor.outline).
 const layout = fixture.state.layout;
 const boxes = toBoxes(layout.keys);
-const tb = decorFor(layout)!.trackball!;
+const decor = decorFor(layout)!;
+const tb = decor.trackball!;
 const ball = { cx: tb.cx * UNIT, cy: tb.cy * UNIT, r: tb.r * UNIT };
 const { outlines, split } = silhouettes(boxes, [ball]);
 const [left, right] = outlines;
@@ -40,7 +43,7 @@ function leftAt(poly: Pt[], y: number): number {
   return l;
 }
 
-describe("the case outline of a roBa", () => {
+describe("a generated case outline (the roBa's keys, no traced case)", () => {
   it("is one outline per half", () => {
     expect(outlines).toHaveLength(2);
     expect(split).not.toBeNull();
@@ -102,6 +105,85 @@ describe("the case outline of a roBa", () => {
     const del = key(42);
     const bay: Pt = [(ball.cx + ball.r + del.x) / 2, del.y + del.h / 2];
     expect(contains(right, bay)).toBe(true);
+  });
+});
+
+describe("the roBa's traced case", () => {
+  const traced = decor.outline!.map((poly) => poly.map(([x, y]): Pt => [x * UNIT, y * UNIT]));
+  const real = silhouettes(boxes, [ball], undefined, traced);
+  const [l, r] = real.outlines;
+  const u = (x: number, y: number): Pt => [x * UNIT, y * UNIT]; // layout units -> px
+
+  it("is one outline per half", () => {
+    expect(real.outlines).toHaveLength(2);
+  });
+
+  it("holds every key the firmware places, even where the real case is smaller", () => {
+    // the firmware's thumb keys turn 10-20°, the real ones barely; its P and
+    // Q columns sit higher than the real stagger: those cells stick out of
+    // the traced case, and the outline still has to hold them
+    for (const b of boxes) {
+      const half = centreX(b) < real.split! ? l : r;
+      for (const c of corners(b)) expect(contains(half, c), `key ${b.pos} corner ${c}`).toBe(true);
+    }
+  });
+
+  it("takes the trackball in", () => {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * 2 * Math.PI;
+      expect(contains(r, [ball.cx + ball.r * Math.cos(a), ball.cy + ball.r * Math.sin(a)])).toBe(true);
+    }
+  });
+
+  it("meets the other half without overlapping it", () => {
+    for (const p of l) expect(contains(r, p), `left ${p}`).toBe(false);
+    for (const p of r) expect(contains(l, p), `right ${p}`).toBe(false);
+  });
+
+  it("has the controller's flat hump over the left hand's encoder column", () => {
+    // above the encoder (pos 15, top at y = 137): the real case runs flat
+    // from T across, where the keys alone would step down
+    expect(contains(l, u(550, 77))).toBe(true);
+    expect(contains(l, u(560, 100))).toBe(true);
+  });
+
+  it("fills the case under ʃ, up to the first thumb key", () => {
+    // between Alt (pos 36, right edge x = 300, bottom y = 400) and the first
+    // thumb key (pos 37, left edge x = 325)
+    expect(contains(l, u(312, 408))).toBe(true);
+  });
+
+  it("has the same hump over the right hand's inner column", () => {
+    // above '-' (pos 16, top at y = 137)
+    expect(contains(r, u(750, 87))).toBe(true);
+    expect(contains(r, u(740, 110))).toBe(true);
+  });
+});
+
+describe("a traced case, in general", () => {
+  const k = (pos: number, x: number, y = 0) => ({ pos, x, y, w: 100, h: 100, r: 0, rx: 0, ry: 0 });
+  const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] =>
+    [u(x0, y0), u(x1, y0), u(x1, y1), u(x0, y1)];
+  const u = (x: number, y: number): Pt => [x * UNIT, y * UNIT];
+
+  it("joins in the keys and the trackball the tracing leaves out", () => {
+    // one piece: three keys in a row and a ball tucked under the last,
+    // traced as only the first key's cell
+    const row = toBoxes([k(0, 0), k(1, 100), k(2, 200)]);
+    const disc = { cx: 250 * UNIT, cy: 120 * UNIT, r: 40 * UNIT };
+    const [one] = silhouettes(row, [disc], undefined, [rect(-5, -5, 105, 105)]).outlines;
+    for (const b of row) for (const c of corners(b)) expect(contains(one, c), `key ${b.pos}`).toBe(true);
+    expect(contains(one, [disc.cx, disc.cy + disc.r - 2])).toBe(true);
+  });
+
+  it("keeps two traced halves apart where the tracings overlap", () => {
+    const keys = toBoxes([k(0, 0), k(1, 400)]);
+    // each half's tracing reaches well past the middle (x = 250)
+    const traced = [rect(-10, -10, 330, 110), rect(170, -10, 510, 110)];
+    const { outlines: [a, b], split: mid } = silhouettes(keys, [], undefined, traced);
+    expect(mid).not.toBeNull();
+    for (const p of a) expect(contains(b, p), `left ${p}`).toBe(false);
+    for (const p of b) expect(contains(a, p), `right ${p}`).toBe(false);
   });
 });
 
